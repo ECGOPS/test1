@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebSocket Test - NMS Backend</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .status {
+            padding: 10px;
+            border-radius: 4px;
+            margin: 10px 0;
+            font-weight: bold;
+        }
+        .connected { background-color: #d4edda; color: #155724; }
+        .disconnected { background-color: #f8d7da; color: #721c24; }
+        .connecting { background-color: #fff3cd; color: #856404; }
+        
+        .test-section {
+            margin: 20px 0;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        
+        button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        button:hover { background-color: #0056b3; }
+        button:disabled { background-color: #6c757d; cursor: not-allowed; }
+        
+        input, textarea {
+            width: 100%;
+            padding: 8px;
+            margin: 5px 0;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+        
+        .message-log {
+            background-color: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 4px;
+            padding: 10px;
+            height: 300px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 12px;
+        }
+        
+        .message {
+            margin: 5px 0;
+            padding: 5px;
+            border-radius: 3px;
+        }
+        .message.sent { background-color: #e3f2fd; }
+        .message.received { background-color: #f3e5f5; }
+        .message.system { background-color: #fff3e0; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔗 WebSocket Test - NMS Backend</h1>
+        
+        <div class="test-section">
+            <h3>Connection Settings</h3>
+            <input type="text" id="userId" placeholder="User ID" value="test-user-001">
+            <input type="text" id="region" placeholder="Region" value="Ashanti">
+            <input type="text" id="district" placeholder="District" value="Kumasi">
+            <button onclick="connect()">Connect</button>
+            <button onclick="disconnect()">Disconnect</button>
+        </div>
+        
+        <div class="test-section">
+            <h3>Connection Status</h3>
+            <div id="status" class="status disconnected">Disconnected</div>
+            <div id="stats"></div>
+        </div>
+        
+        <div class="test-section">
+            <h3>Test Chat Message</h3>
+            <textarea id="chatMessage" placeholder="Enter chat message" rows="3">Hello from WebSocket test!</textarea>
+            <button onclick="sendChatMessage()" id="sendChatBtn" disabled>Send Chat Message</button>
+        </div>
+        
+        <div class="test-section">
+            <h3>Test Broadcast Message</h3>
+            <input type="text" id="broadcastTitle" placeholder="Broadcast Title" value="Test Broadcast">
+            <textarea id="broadcastMessage" placeholder="Broadcast Message" rows="3">This is a test broadcast message from WebSocket!</textarea>
+            <select id="broadcastPriority">
+                <option value="low">Low</option>
+                <option value="medium" selected>Medium</option>
+                <option value="high">High</option>
+            </select>
+            <button onclick="sendBroadcastMessage()" id="sendBroadcastBtn" disabled>Send Broadcast</button>
+        </div>
+        
+        <div class="test-section">
+            <h3>Message Log</h3>
+            <div id="messageLog" class="message-log"></div>
+            <button onclick="clearLog()">Clear Log</button>
+        </div>
+    </div>
+
+    <script>
+        let ws = null;
+        let isConnected = false;
+        
+        function updateStatus(message, className) {
+            const status = document.getElementById('status');
+            status.textContent = message;
+            status.className = `status ${className}`;
+        }
+        
+        function updateStats() {
+            const stats = document.getElementById('stats');
+            if (ws) {
+                stats.innerHTML = `
+                    <strong>WebSocket State:</strong> ${ws.readyState}<br>
+                    <strong>URL:</strong> ${ws.url}<br>
+                    <strong>Protocol:</strong> ${ws.protocol || 'None'}<br>
+                    <strong>Extensions:</strong> ${ws.extensions || 'None'}
+                `;
+            } else {
+                stats.innerHTML = '<em>No WebSocket connection</em>';
+            }
+        }
+        
+        function logMessage(message, type = 'system') {
+            const log = document.getElementById('messageLog');
+            const timestamp = new Date().toLocaleTimeString();
+            const div = document.createElement('div');
+            div.className = `message ${type}`;
+            div.innerHTML = `<strong>[${timestamp}]</strong> ${message}`;
+            log.appendChild(div);
+            log.scrollTop = log.scrollHeight;
+        }
+        
+        function connect() {
+            const userId = document.getElementById('userId').value;
+            const region = document.getElementById('region').value;
+            const district = document.getElementById('district').value;
+            
+            if (!userId) {
+                alert('Please enter a User ID');
+                return;
+            }
+            
+            updateStatus('Connecting...', 'connecting');
+            logMessage(`Connecting to WebSocket with userId: ${userId}, region: ${region}, district: ${district}`);
+            
+            try {
+                // Connect to localhost since we're testing locally
+                const wsUrl = `ws://localhost:8080?userId=${encodeURIComponent(userId)}&region=${encodeURIComponent(region)}&district=${encodeURIComponent(district)}`;
+                ws = new WebSocket(wsUrl);
+                
+                ws.onopen = function(event) {
+                    isConnected = true;
+                    updateStatus('Connected', 'connected');
+                    logMessage('✅ WebSocket connection established', 'system');
+                    updateStats();
+                    
+                    // Enable buttons
+                    document.getElementById('sendChatBtn').disabled = false;
+                    document.getElementById('sendBroadcastBtn').disabled = false;
+                };
+                
+                ws.onmessage = function(event) {
+                    try {
+                        const data = JSON.parse(event.data);
+                        logMessage(`📨 Received: ${JSON.stringify(data, null, 2)}`, 'received');
+                    } catch (error) {
+                        logMessage(`❌ Error parsing message: ${error.message}`, 'system');
+                    }
+                };
+                
+                ws.onclose = function(event) {
+                    isConnected = false;
+                    updateStatus(`Disconnected (Code: ${event.code})`, 'disconnected');
+                    logMessage(`🔌 WebSocket disconnected: Code ${event.code}, Reason: ${event.reason || 'None'}`, 'system');
+                    updateStats();
+                    
+                    // Disable buttons
+                    document.getElementById('sendChatBtn').disabled = true;
+                    document.getElementById('sendBroadcastBtn').disabled = true;
+                };
+                
+                ws.onerror = function(error) {
+                    logMessage(`❌ WebSocket error: ${error}`, 'system');
+                    updateStatus('Error', 'disconnected');
+                };
+                
+            } catch (error) {
+                logMessage(`❌ Failed to create WebSocket: ${error.message}`, 'system');
+                updateStatus('Connection Failed', 'disconnected');
+            }
+        }
+        
+        function disconnect() {
+            if (ws) {
+                ws.close(1000, 'User initiated disconnect');
+                ws = null;
+            }
+            isConnected = false;
+            updateStatus('Disconnected', 'disconnected');
+            logMessage('🔌 Manually disconnected', 'system');
+            updateStats();
+            
+            // Disable buttons
+            document.getElementById('sendChatBtn').disabled = true;
+            document.getElementById('sendBroadcastBtn').disabled = true;
+        }
+        
+        function sendChatMessage() {
+            if (!ws || ws.readyState !== WebSocket.OPEN) {
+                alert('WebSocket not connected');
+                return;
+            }
+            
+            const text = document.getElementById('chatMessage').value;
+            const region = document.getElementById('region').value;
+            const district = document.getElementById('district').value;
+            
+            const message = {
+                type: 'chat_message',
+                text: text,
+                sender: 'Test User',
+                region: region,
+                district: district
+            };
+            
+            ws.send(JSON.stringify(message));
+            logMessage(`📤 Sent chat message: ${JSON.stringify(message)}`, 'sent');
+        }
+        
+        function sendBroadcastMessage() {
+            if (!ws || ws.readyState !== WebSocket.OPEN) {
+                alert('WebSocket not connected');
+                return;
+            }
+            
+            const title = document.getElementById('broadcastTitle').value;
+            const message = document.getElementById('broadcastMessage').value;
+            const priority = document.getElementById('broadcastPriority').value;
+            const region = document.getElementById('region').value;
+            
+            const broadcast = {
+                type: 'broadcast_message',
+                title: title,
+                message: message,
+                priority: priority,
+                createdBy: 'Test User',
+                targetRegions: [region]
+            };
+            
+            ws.send(JSON.stringify(broadcast));
+            logMessage(`📢 Sent broadcast: ${JSON.stringify(broadcast)}`, 'sent');
+        }
+        
+        function clearLog() {
+            document.getElementById('messageLog').innerHTML = '';
+        }
+        
+        // Auto-connect on page load for convenience
+        window.onload = function() {
+            logMessage('🚀 WebSocket test page loaded. Click Connect to start testing.', 'system');
+        };
+    </script>
+</body>
+</html>

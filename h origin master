@@ -1,0 +1,5 @@
+[33m937a76c[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmaster[m[33m, [m[1;31morigin/master[m[33m)[m Add Excel export image loading fixes and test files
+[33m62804cb[m Fix Excel export image loading: Use photo serve system with correct backend URLs
+[33m6c0a816[m Fix Excel export image loading: Use photo serve system with correct backend URLs
+[33m6765188[m  WebSocket Stability & Azure App Service Optimizations
+[33mecaa09c[m Fix duplicate WebSocket event listeners causing React key warnings

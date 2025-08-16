@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebSocket Test - Azure NMS Backend</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .status {
+            padding: 10px;
+            border-radius: 4px;
+            margin: 10px 0;
+            font-weight: bold;
+        }
+        .connected { background-color: #d4edda; color: #155724; }
+        .disconnected { background-color: #f8d7da; color: #721c24; }
+        .connecting { background-color: #fff3cd; color: #856404; }
+        
+        .test-section {
+            margin: 20px 0;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        
+        button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        button:hover { background-color: #0056b3; }
+        button:disabled { background-color: #6c757d; cursor: not-allowed; }
+        
+        input, textarea {
+            width: 100%;
+            padding: 8px;
+            margin: 5px 0;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+        
+        .message-log {
+            background-color: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 4px;
+            padding: 10px;
+            height: 300px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 12px;
+        }
+        
+        .message {
+            margin: 5px 0;
+            padding: 5px;
+            border-radius: 3px;
+        }
+        .message.sent { background-color: #e3f2fd; }
+        .message.received { background-color: #f3e5f5; }
+        .message.system { background-color: #fff3e0; }
+        
+        .azure-info {
+            background-color: #e3f2fd;
+            border: 1px solid #2196f3;
+            border-radius: 4px;
+            padding: 15px;
+            margin: 20px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔗 WebSocket Test - Azure NMS Backend</h1>
+        
+        <div class="azure-info">
+            <h3>🌐 Azure Backend Information</h3>
+            <p><strong>Backend URL:</strong> https://nmsbackend.azurewebsites.net</p>
+            <p><strong>WebSocket URL:</strong> wss://nmsbackend.azurewebsites.net</p>
+            <p><strong>Status:</strong> <span id="azureStatus">Ready to test</span></p>
+        </div>
+        
+        <div class="test-section">
+            <h3>Connection Settings</h3>
+            <input type="text" id="userId" placeholder="User ID" value="azure-test-user-001">
+            <input type="text" id="region" placeholder="Region" value="Ashanti">
+            <input type="text" id="district" placeholder="District" value="Kumasi">
+            <button onclick="connect()">Connect to Azure</button>
+            <button onclick="disconnect()">Disconnect</button>
+        </div>
+        
+        <div class="test-section">
+            <h3>Connection Status</h3>
+            <div id="status" class="status disconnected">Disconnected</div>
+            <div id="stats"></div>
+        </div>
+        
+        <div class="test-section">
+            <h3>Test Chat Message</h3>
+            <textarea id="chatMessage" placeholder="Enter chat message" rows="3">Hello from Azure WebSocket test!</textarea>
+            <button onclick="sendChatMessage()" id="sendChatBtn" disabled>Send Chat Message</button>
+        </div>
+        
+        <div class="test-section">
+            <h3>Test Broadcast Message</h3>
+            <input type="text" id="broadcastTitle" placeholder="Broadcast Title" value="Azure Test Broadcast">
+            <textarea id="broadcastMessage" placeholder="Broadcast Message" rows="3">This is a test broadcast message from Azure WebSocket!</textarea>
+            <select id="broadcastPriority">
+                <option value="low">Low</option>
+                <option value="medium" selected>Medium</option>
+                <option value="high">High</option>
+            </select>
+            <button onclick="sendBroadcastMessage()" id="sendBroadcastBtn" disabled>Send Broadcast</button>
+        </div>
+        
+        <div class="test-section">
+            <h3>Message Log</h3>
+            <div id="messageLog" class="message-log"></div>
+            <button onclick="clearLog()">Clear Log</button>
+        </div>
+        
+        <div class="test-section">
+            <h3>Azure Health Check</h3>
+            <button onclick="checkAzureHealth()">Check Azure Backend Health</button>
+            <div id="healthResult"></div>
+        </div>
+    </div>
+
+    <script>
+        let ws = null;
+        let isConnected = false;
+        
+        function updateStatus(message, className) {
+            const status = document.getElementById('status');
+            status.textContent = message;
+            status.className = `status ${className}`;
+        }
+        
+        function updateStats() {
+            const stats = document.getElementById('stats');
+            if (ws) {
+                stats.innerHTML = `
+                    <strong>WebSocket State:</strong> ${ws.readyState}<br>
+                    <strong>URL:</strong> ${ws.url}<br>
+                    <strong>Protocol:</strong> ${ws.protocol || 'None'}<br>
+                    <strong>Extensions:</strong> ${ws.extensions || 'None'}
+                `;
+            } else {
+                stats.innerHTML = '<em>No WebSocket connection</em>';
+            }
+        }
+        
+        function logMessage(message, type = 'system') {
+            const log = document.getElementById('messageLog');
+            const timestamp = new Date().toLocaleTimeString();
+            const div = document.createElement('div');
+            div.className = `message ${type}`;
+            div.innerHTML = `<strong>[${timestamp}]</strong> ${message}`;
+            log.appendChild(div);
+            log.scrollTop = log.scrollHeight;
+        }
+        
+        async function checkAzureHealth() {
+            const healthResult = document.getElementById('healthResult');
+            healthResult.innerHTML = 'Checking...';
+            
+            try {
+                const response = await fetch('https://nmsbackend.azurewebsites.net/api/health');
+                const data = await response.json();
+                
+                if (response.ok) {
+                    healthResult.innerHTML = `
+                        <div style="color: green; font-weight: bold;">✅ Azure Backend Healthy</div>
+                        <div>Status: ${data.status || 'OK'}</div>
+                        <div>Timestamp: ${data.timestamp || 'N/A'}</div>
+                    `;
+                    logMessage('✅ Azure backend health check passed', 'system');
+                } else {
+                    healthResult.innerHTML = `
+                        <div style="color: orange; font-weight: bold;">⚠️ Azure Backend Response</div>
+                        <div>Status: ${response.status}</div>
+                        <div>Data: ${JSON.stringify(data)}</div>
+                    `;
+                    logMessage(`⚠️ Azure backend health check: ${response.status}`, 'system');
+                }
+            } catch (error) {
+                healthResult.innerHTML = `
+                    <div style="color: red; font-weight: bold;">❌ Azure Backend Unreachable</div>
+                    <div>Error: ${error.message}</div>
+                `;
+                logMessage(`❌ Azure backend health check failed: ${error.message}`, 'system');
+            }
+        }
+        
+        function connect() {
+            const userId = document.getElementById('userId').value;
+            const region = document.getElementById('region').value;
+            const district = document.getElementById('district').value;
+            
+            if (!userId) {
+                alert('Please enter a User ID');
+                return;
+            }
+            
+            updateStatus('Connecting to Azure...', 'connecting');
+            logMessage(`🔗 Connecting to Azure WebSocket with userId: ${userId}, region: ${region}, district: ${district}`);
+            
+            try {
+                // Connect to Azure backend
+                const wsUrl = `wss://nmsbackend.azurewebsites.net?userId=${encodeURIComponent(userId)}&region=${encodeURIComponent(region)}&district=${encodeURIComponent(district)}`;
+                ws = new WebSocket(wsUrl);
+                
+                ws.onopen = function(event) {
+                    isConnected = true;
+                    updateStatus('Connected to Azure', 'connected');
+                    logMessage('✅ WebSocket connection to Azure established', 'system');
+                    updateStats();
+                    
+                    // Enable buttons
+                    document.getElementById('sendChatBtn').disabled = false;
+                    document.getElementById('sendBroadcastBtn').disabled = false;
+                    
+                    // Update Azure status
+                    document.getElementById('azureStatus').textContent = 'Connected via WebSocket';
+                    document.getElementById('azureStatus').style.color = 'green';
+                };
+                
+                ws.onmessage = function(event) {
+                    try {
+                        const data = JSON.parse(event.data);
+                        logMessage(`📨 Received from Azure: ${JSON.stringify(data, null, 2)}`, 'received');
+                    } catch (error) {
+                        logMessage(`❌ Error parsing Azure message: ${error.message}`, 'system');
+                    }
+                };
+                
+                ws.onclose = function(event) {
+                    isConnected = false;
+                    updateStatus(`Disconnected from Azure (Code: ${event.code})`, 'disconnected');
+                    logMessage(`🔌 WebSocket disconnected from Azure: Code ${event.code}, Reason: ${event.reason || 'None'}`, 'system');
+                    updateStats();
+                    
+                    // Disable buttons
+                    document.getElementById('sendChatBtn').disabled = true;
+                    document.getElementById('sendBroadcastBtn').disabled = true;
+                    
+                    // Update Azure status
+                    document.getElementById('azureStatus').textContent = 'Disconnected';
+                    document.getElementById('azureStatus').style.color = 'red';
+                };
+                
+                ws.onerror = function(error) {
+                    logMessage(`❌ WebSocket error with Azure: ${error}`, 'system');
+                    updateStatus('Azure Connection Error', 'disconnected');
+                    
+                    // Update Azure status
+                    document.getElementById('azureStatus').textContent = 'Connection Error';
+                    document.getElementById('azureStatus').style.color = 'red';
+                };
+                
+            } catch (error) {
+                logMessage(`❌ Failed to create WebSocket to Azure: ${error.message}`, 'system');
+                updateStatus('Azure Connection Failed', 'disconnected');
+                
+                // Update Azure status
+                document.getElementById('azureStatus').textContent = 'Connection Failed';
+                document.getElementById('azureStatus').style.color = 'red';
+            }
+        }
+        
+        function disconnect() {
+            if (ws) {
+                ws.close(1000, 'User initiated disconnect');
+                ws = null;
+            }
+            isConnected = false;
+            updateStatus('Disconnected from Azure', 'disconnected');
+            logMessage('🔌 Manually disconnected from Azure', 'system');
+            updateStats();
+            
+            // Disable buttons
+            document.getElementById('sendChatBtn').disabled = true;
+            document.getElementById('sendBroadcastBtn').disabled = true;
+            
+            // Update Azure status
+            document.getElementById('azureStatus').textContent = 'Disconnected';
+            document.getElementById('azureStatus').style.color = 'red';
+        }
+        
+        function sendChatMessage() {
+            if (!ws || ws.readyState !== WebSocket.OPEN) {
+                alert('WebSocket not connected to Azure');
+                return;
+            }
+            
+            const text = document.getElementById('chatMessage').value;
+            const region = document.getElementById('region').value;
+            const district = document.getElementById('district').value;
+            
+            const message = {
+                type: 'chat_message',
+                text: text,
+                sender: 'Azure Test User',
+                region: region,
+                district: district
+            };
+            
+            ws.send(JSON.stringify(message));
+            logMessage(`📤 Sent chat message to Azure: ${JSON.stringify(message)}`, 'sent');
+        }
+        
+        function sendBroadcastMessage() {
+            if (!ws || ws.readyState !== WebSocket.OPEN) {
+                alert('WebSocket not connected to Azure');
+                return;
+            }
+            
+            const title = document.getElementById('broadcastTitle').value;
+            const message = document.getElementById('broadcastMessage').value;
+            const priority = document.getElementById('broadcastPriority').value;
+            const region = document.getElementById('region').value;
+            
+            const broadcast = {
+                type: 'broadcast_message',
+                title: title,
+                message: message,
+                priority: priority,
+                createdBy: 'Azure Test User',
+                targetRegions: [region]
+            };
+            
+            ws.send(JSON.stringify(broadcast));
+            logMessage(`📢 Sent broadcast to Azure: ${JSON.stringify(broadcast)}`, 'sent');
+        }
+        
+        function clearLog() {
+            document.getElementById('messageLog').innerHTML = '';
+        }
+        
+        // Auto-check Azure health on page load
+        window.onload = function() {
+            logMessage('🚀 Azure WebSocket test page loaded. Checking Azure backend health...', 'system');
+            checkAzureHealth();
+        };
+    </script>
+</body>
+</html>
