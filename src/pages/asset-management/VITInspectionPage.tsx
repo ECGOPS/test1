@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/select";
 import { VITMapView } from '@/components/vit/VITMapView';
 import { AccessControlWrapper } from '@/components/access-control/AccessControlWrapper';
+import { apiRequest } from "@/lib/api";
 
 export default function VITInspectionPage() {
   let dataContext;
@@ -381,6 +382,12 @@ export default function VITInspectionPage() {
   const filteredInspections = useMemo(() => {
     if (!user) return [];
     
+    // Safety check: ensure vitInspections is an array
+    if (!Array.isArray(vitInspections)) {
+      console.warn('[VITInspectionPage] vitInspections is not an array:', vitInspections);
+      return [];
+    }
+    
     let filtered = [];
     
     if (user.role === "system_admin" || user.role === "global_engineer") {
@@ -711,7 +718,7 @@ export default function VITInspectionPage() {
                     </tr>
                   </thead>
                   <tbody className="bg-card divide-y divide-border">
-                    {filteredInspections.length === 0 ? (
+                    {!Array.isArray(filteredInspections) || filteredInspections.length === 0 ? (
                       <tr>
                         <td colSpan={6} className="px-6 py-4 text-center text-sm text-muted-foreground">
                           {(inspectionSearchTerm || (inspectionSelectedRegion && inspectionSelectedRegion !== "all") || (inspectionSelectedDistrict && inspectionSelectedDistrict !== "all"))
@@ -720,7 +727,7 @@ export default function VITInspectionPage() {
                         </td>
                       </tr>
                     ) : (
-                      filteredInspections.map(inspection => {
+                      Array.isArray(filteredInspections) ? filteredInspections.map(inspection => {
                         const asset = vitAssets.find(a => a.id === inspection.vitAssetId);
                         if (!asset) return null;
                         
@@ -755,7 +762,13 @@ export default function VITInspectionPage() {
                             </td>
                           </tr>
                         );
-                      })
+                      }) : (
+                        <tr>
+                          <td colSpan={6} className="px-6 py-4 text-center text-sm text-muted-foreground">
+                            Error: Inspections data is not available
+                          </td>
+                        </tr>
+                      )
                     )}
                   </tbody>
                 </table>

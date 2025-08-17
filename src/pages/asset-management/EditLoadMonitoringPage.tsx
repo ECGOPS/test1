@@ -19,10 +19,12 @@ import { Region, District } from "@/lib/types"; // Import Region and District ty
 import { useAzureADAuth } from "@/contexts/AzureADAuthContext";
 import { useData } from "@/contexts/DataContext";
 import { useNavigate, useParams } from "react-router-dom";
+import { useLoadMonitoringOfflineCRUD } from "@/hooks/useLoadMonitoringOfflineCRUD";
 
 export default function EditLoadMonitoringPage() {
   const { user } = useAzureADAuth();
   const { getLoadMonitoringRecord, updateLoadMonitoringRecord, regions, districts } = useData(); // Get regions & districts
+  const { updateRecord, isOnline } = useLoadMonitoringOfflineCRUD(); // Use offline CRUD
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
 
@@ -336,7 +338,7 @@ export default function EditLoadMonitoringPage() {
 
 
   // --- Form Submission ---
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!id) {
@@ -419,11 +421,14 @@ export default function EditLoadMonitoringPage() {
       },
     };
 
-    if (updateLoadMonitoringRecord) {
-      updateLoadMonitoringRecord(id, completeData);
+    // Use offline CRUD for updates
+    try {
+      await updateRecord(id, completeData);
+      toast.success("Record updated successfully!");
       navigate("/asset-management/load-monitoring");
-    } else {
-      toast.error("Failed to update data. Context function not available.");
+    } catch (error) {
+      console.error('Failed to update record:', error);
+      toast.error("Failed to update record. Please try again.");
     }
   };
 

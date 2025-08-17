@@ -9,6 +9,7 @@ import { AzureADAuthProvider } from '@/contexts/AzureADAuthContext';
 import { DataProvider } from '@/contexts/DataContext';
 import { AudioProvider } from '@/contexts/AudioContext';
 import { OfflineProvider } from '@/contexts/OfflineContext';
+import { LoadMonitoringOfflineProvider } from '@/contexts/LoadMonitoringOfflineContext';
 
 import ProtectedRoute from '@/components/access-control/ProtectedRoute';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
@@ -71,7 +72,8 @@ function App() {
             <DataProvider>
               <AudioProvider>
                 <OfflineProvider>
-                  <BrowserRouter>
+                  <LoadMonitoringOfflineProvider>
+                    <BrowserRouter>
                     <ErrorBoundary>
                       <OfflineStatus />
                     <Routes>
@@ -340,6 +342,7 @@ function App() {
                   <Sonner />
                   <PWAInstallPrompt />
                 </BrowserRouter>
+                  </LoadMonitoringOfflineProvider>
                 </OfflineProvider>
               </AudioProvider>
             </DataProvider>

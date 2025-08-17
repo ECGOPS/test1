@@ -19,10 +19,12 @@ import { Region, District } from "@/lib/types"; // Import Region and District ty
 import { useAzureADAuth } from "@/contexts/AzureADAuthContext";
 import { useData } from "@/contexts/DataContext";
 import { useNavigate } from "react-router-dom";
+import { useLoadMonitoringOfflineCRUD } from "@/hooks/useLoadMonitoringOfflineCRUD";
 
 export default function CreateLoadMonitoringPage() {
   const { user } = useAzureADAuth();
-  const { saveLoadMonitoringRecord, regions, districts } = useData(); // Get regions & districts
+  const { regions, districts } = useData(); // Get regions & districts
+  const { createRecord, isOnline } = useLoadMonitoringOfflineCRUD(); // Use offline CRUD
   const navigate = useNavigate();
 
   // State for filtered districts based on selected region
@@ -363,7 +365,7 @@ export default function CreateLoadMonitoringPage() {
 
 
   // --- Form Submission ---
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
      // Validate all feeder leg currents are numbers
@@ -434,12 +436,17 @@ export default function CreateLoadMonitoringPage() {
     };
 
 
-    if (saveLoadMonitoringRecord) {
-      saveLoadMonitoringRecord(completeData);
-      // Toast is handled in DataContext
+    try {
+      const result = await createRecord(completeData);
+      if (result.synced) {
+        toast.success("Load monitoring record created successfully!");
+      } else {
+        toast.success("Record saved offline. Will sync when online.");
+      }
       navigate("/asset-management/load-monitoring"); // Navigate back to list after save
-    } else {
-      toast.error("Failed to save data. Context function not available.");
+    } catch (error) {
+      console.error('Failed to create record:', error);
+      toast.error("Failed to create load monitoring record");
     }
   };
 

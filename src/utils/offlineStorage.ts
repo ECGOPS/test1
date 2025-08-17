@@ -71,6 +71,7 @@ class OfflineStorage extends Dexie {
   photos!: Table<OfflinePhoto, string>;
   syncQueue!: Table<SyncQueueItem, string>;
   feederData!: Table<OfflineFeederData, string>;
+  offlineViewing!: Table<any, string>; // Table for storing inspections for offline viewing
 
   constructor() {
     super(DB_NAME);
@@ -88,6 +89,7 @@ class OfflineStorage extends Dexie {
       photos: 'id, inspectionId, syncStatus, type', // indexes
       syncQueue: 'id, type, offlineId, priority, createdAt', // indexes
       feederData: 'id, regionId, timestamp', // indexes
+      offlineViewing: 'id, storedAt', // indexes for offline viewing
     });
   }
 
@@ -284,8 +286,77 @@ class OfflineStorage extends Dexie {
     return null;
   }
 
+  async getAllSyncQueueItems(): Promise<SyncQueueItem[]> {
+    return this.syncQueue.toArray();
+  }
+
   async removeFromSyncQueue(id: string): Promise<void> {
     await this.syncQueue.delete(id);
+  }
+
+  // Offline viewing methods for storing inspection data for offline viewing
+  async storeInspectionForViewing(key: string, inspectionData: any): Promise<void> {
+    const viewingData = {
+      id: key,
+      data: inspectionData,
+      storedAt: Date.now(),
+      expiresAt: Date.now() + (24 * 60 * 60 * 1000), // 24 hours expiration
+    };
+    
+    await this.offlineViewing.put(viewingData);
+    console.log(`[OfflineStorage] Stored inspection for offline viewing: ${key}`);
+  }
+
+  async getStoredInspectionsForViewing(): Promise<any[]> {
+    const now = Date.now();
+    const allData = await this.offlineViewing.toArray();
+    
+    // Filter out expired data
+    const validData = allData.filter(item => !item.expiresAt || item.expiresAt > now);
+    
+    // Return the actual inspection data
+    return validData.map(item => item.data);
+  }
+
+  async cleanupExpiredViewingData(): Promise<void> {
+    const now = Date.now();
+    const expiredData = await this.offlineViewing
+      .where('expiresAt')
+      .below(now)
+      .toArray();
+    
+    for (const item of expiredData) {
+      await this.offlineViewing.delete(item.id);
+    }
+    
+    if (expiredData.length > 0) {
+      console.log(`[OfflineStorage] Cleaned up ${expiredData.length} expired viewing records`);
+    }
+  }
+
+  // Store load monitoring data for offline viewing
+  async storeLoadMonitoringForViewing(key: string, loadMonitoringData: any): Promise<void> {
+    const viewingData = {
+      id: key,
+      data: loadMonitoringData,
+      storedAt: Date.now(),
+      expiresAt: Date.now() + (24 * 60 * 60 * 1000), // 24 hours expiration
+    };
+    
+    await this.offlineViewing.put(viewingData);
+    console.log(`[OfflineStorage] Stored load monitoring for offline viewing: ${key}`);
+  }
+
+  // Get stored load monitoring data for offline viewing
+  async getStoredLoadMonitoringForViewing(): Promise<any[]> {
+    const now = Date.now();
+    const allData = await this.offlineViewing.toArray();
+    
+    // Filter for valid (non-expired) data
+    const validData = allData.filter(item => !item.expiresAt || item.expiresAt > now);
+    
+    // Return only the data portion
+    return validData.map(item => item.data);
   }
 
   // Feeder data methods
@@ -510,6 +581,21 @@ export class OfflineStorageManagerCompat {
       return this.db.getPhoto(offlineId);
     }
 
+    async getPhotosByInspectionId(inspectionId: string): Promise<OfflinePhoto[]> {
+      return this.db.getPhotosByInspectionId(inspectionId);
+    }
+
+    // Store inspection for offline viewing (different from sync storage)
+    async storeInspectionForViewing(key: string, inspectionData: any): Promise<void> {
+      // Store in a separate table for offline viewing
+      await this.db.storeInspectionForViewing(key, inspectionData);
+    }
+
+    // Get stored inspections for offline viewing
+    async getStoredInspectionsForViewing(): Promise<any[]> {
+      return this.db.getStoredInspectionsForViewing();
+    }
+
     async getPendingInspections(): Promise<OfflineInspection[]> {
       return this.db.getUnsyncedInspections();
     }
@@ -545,6 +631,10 @@ export class OfflineStorageManagerCompat {
 
     async getNextSyncItem(): Promise<SyncQueueItem | null> {
       return this.db.getNextSyncItem();
+    }
+
+    async getSyncQueueItems(): Promise<SyncQueueItem[]> {
+      return this.db.getAllSyncQueueItems();
     }
 
     async removeFromSyncQueue(id: string): Promise<void> {
@@ -603,6 +693,16 @@ export class OfflineStorageManagerCompat {
 
     async close(): Promise<void> {
       return this.db.close();
+    }
+
+    // Load Monitoring offline viewing methods
+    async storeLoadMonitoringForViewing(key: string, loadMonitoringData: any): Promise<void> {
+      await this.db.storeLoadMonitoringForViewing(key, loadMonitoringData);
+    }
+
+    // Get stored load monitoring data for offline viewing
+    async getStoredLoadMonitoringForViewing(): Promise<any[]> {
+      return this.db.getStoredLoadMonitoringForViewing();
     }
   }
 

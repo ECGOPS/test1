@@ -70,24 +70,7 @@ export function VITAssetsTable({
 }: VITAssetsTableProps) {
   const { vitAssets, deleteVITAsset, regions, districts, isLoadingVITAssets, refreshVITAssets } = useData();
   
-  // Debug logging
-  console.log('[VITAssetsTable] 🔍 Component debug info:');
-  console.log('[VITAssetsTable] propAssets:', propAssets?.length || 0);
-  console.log('[VITAssetsTable] vitAssets from context:', vitAssets?.length || 0);
-  console.log('[VITAssetsTable] selectedRegion:', propSelectedRegion);
-  console.log('[VITAssetsTable] selectedDistrict:', propSelectedDistrict);
-  
-  // Log sample assets
   const sourceAssets = propAssets || vitAssets;
-  if (sourceAssets && sourceAssets.length > 0) {
-    console.log('[VITAssetsTable] 📊 Sample assets:', sourceAssets.slice(0, 3).map(asset => ({
-      id: asset.id,
-      serialNumber: asset.serialNumber,
-      region: asset.region,
-      district: asset.district,
-      typeOfUnit: asset.typeOfUnit
-    })));
-  }
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedRegion, setSelectedRegion] = useState<string>(propSelectedRegion);
@@ -169,11 +152,6 @@ export function VITAssetsTable({
   // Filter assets based on search term and region/district filters
   const filteredAssets = useMemo(() => {
     const sourceAssets = propAssets || vitAssets;
-    console.log('[VITAssetsTable] 🔍 Filtering assets:');
-    console.log('[VITAssetsTable] Source assets count:', sourceAssets?.length || 0);
-    console.log('[VITAssetsTable] Search term:', searchTerm);
-    console.log('[VITAssetsTable] Selected region:', selectedRegion);
-    console.log('[VITAssetsTable] Selected district:', selectedDistrict);
     
     const filtered = sourceAssets.filter(asset => {
       // Filter by search term
@@ -194,14 +172,6 @@ export function VITAssetsTable({
       return true;
     });
     
-    console.log('[VITAssetsTable] Filtered assets count:', filtered.length);
-    console.log('[VITAssetsTable] 📊 Sample filtered assets:', filtered.slice(0, 3).map(asset => ({
-      id: asset.id,
-      serialNumber: asset.serialNumber,
-      region: asset.region,
-      district: asset.district
-    })));
-    
     return filtered;
   }, [propAssets, vitAssets, searchTerm, selectedRegion, selectedDistrict]);
 
@@ -217,19 +187,12 @@ export function VITAssetsTable({
     const startIndex = (currentPage - 1) * pageSize;
     const endIndex = startIndex + pageSize;
     const result = filteredAssets.slice(startIndex, endIndex);
-    console.log(`[VITAssetsTable] Client-side pagination: page ${currentPage}, showing ${result.length} of ${filteredAssets.length} assets`);
     return result;
   }, [filteredAssets, currentPage, pageSize]);
 
   // Use prop assets if available, otherwise load from API
   useEffect(() => {
-    if (propAssets && propAssets.length > 0) {
-      // Use prop assets - client-side pagination
-      console.log('[VITAssetsTable] Using prop assets:', propAssets.length);
-    } else {
-      // Always use client-side pagination with global vitAssets
-      console.log('[VITAssetsTable] Using global vitAssets for client-side pagination');
-    }
+    // Component logic handled automatically
   }, [propAssets, filteredAssets]);
 
   // Reset to first page when filters change
@@ -239,8 +202,7 @@ export function VITAssetsTable({
 
   // Load more assets - only for client-side pagination
   useEffect(() => {
-    // No longer making API calls - using client-side pagination only
-    console.log('[VITAssetsTable] Client-side pagination active, no API calls needed');
+    // Client-side pagination active, no API calls needed
   }, [currentPage, pageSize]);
 
   const getStatusColor = (status: string) => {

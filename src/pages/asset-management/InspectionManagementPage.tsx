@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { Layout } from "@/components/layout/Layout";
 import { useNavigate } from "react-router-dom";
 import {
@@ -16,8 +16,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SubstationInspection } from "@/lib/types";
 import { useAzureADAuth } from "@/contexts/AzureADAuthContext";
 import { toast } from "@/components/ui/sonner";
-import { Eye, Pencil, Trash2, FileText, Download, MoreHorizontal, ChevronLeft, ChevronRight } from "lucide-react";
+import { Eye, Pencil, Trash2, FileText, Download, MoreHorizontal, ChevronLeft, ChevronRight, RefreshCw, Wifi, WifiOff, Save, Database } from "lucide-react";
 import { useData } from "@/contexts/DataContext";
+import { useOffline } from "@/contexts/OfflineContext";
 import { formatDate } from "@/utils/calculations";
 import {
   DropdownMenu,
@@ -40,10 +41,24 @@ import {
 } from "@/components/ui/select";
 import { PermissionService } from '@/services/PermissionService';
 import { Badge } from "@/components/ui/badge";
+import { apiRequest } from "@/lib/api";
+import { cache } from "@/utils/cache";
+import { OfflineBadge } from "@/components/common/OfflineBadge";
+import { offlineStorageCompat } from "@/utils/offlineStorage";
 
 export default function InspectionManagementPage() {
   const { user } = useAzureADAuth();
   const { regions, districts, savedInspections, deleteInspection, refreshInspections } = useData();
+  const { 
+    isOnline, 
+    isOffline, 
+    startSync,
+    pendingInspections,
+    pendingPhotos,
+    totalOfflineItems,
+    isInitialized,
+    getOfflineInspections
+  } = useOffline();
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
@@ -52,12 +67,290 @@ export default function InspectionManagementPage() {
   const [selectedDistrict, setSelectedDistrict] = useState<string | null>(null);
   const permissionService = PermissionService.getInstance();
 
+  // Server-side pagination state - no client-side filtering needed
+  const [totalRecords, setTotalRecords] = useState(0);
+  const [isLoadingPage, setIsLoadingPage] = useState(false);
+  const [currentPageData, setCurrentPageData] = useState<SubstationInspection[]>([]);
+  const [isDataFromCache, setIsDataFromCache] = useState(false);
+  const [connectionStatus, setConnectionStatus] = useState<'connected' | 'retrying' | 'error'>('connected');
+  
+  // Offline data state
+  const [offlineInspections, setOfflineInspections] = useState<any[]>([]);
+  const [isAutoSyncing, setIsAutoSyncing] = useState(false);
+
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 10;
+  const pageSize = 20; // Optimized page size
 
   // New state for Substation Type filter
   const [selectedSubstationType, setSelectedSubstationType] = useState<string | null>(null);
+
+  // Load offline data when component mounts
+  useEffect(() => {
+    const loadOfflineData = async () => {
+      if (!isInitialized) return;
+      
+      try {
+        const offlineData = await getOfflineInspections();
+        setOfflineInspections(offlineData);
+        console.log('[InspectionManagementPage] Loaded offline inspections:', offlineData.length);
+      } catch (error) {
+        console.error('[InspectionManagementPage] Failed to load offline data:', error);
+      }
+    };
+
+    loadOfflineData();
+  }, [isInitialized, getOfflineInspections]);
+
+  // Store inspections in offline storage for offline viewing
+  const storeInspectionsForOfflineViewing = async (inspections: SubstationInspection[]) => {
+    if (!isInitialized) return;
+    
+    try {
+      // Store each inspection in offline storage for viewing purposes
+      for (const inspection of inspections) {
+        // Create a unique key for offline viewing (different from sync storage)
+        const offlineViewKey = `offline_view_${inspection.id}`;
+        
+        // Store in offline storage with a longer expiration for viewing
+        await offlineStorageCompat.storeInspectionForViewing(offlineViewKey, {
+          ...inspection,
+          storedForOfflineViewing: true,
+          storedAt: Date.now()
+        });
+      }
+      
+      console.log(`[InspectionManagementPage] Successfully stored ${inspections.length} inspections for offline viewing`);
+    } catch (error) {
+      console.error('[InspectionManagementPage] Failed to store inspections for offline viewing:', error);
+      throw error;
+    }
+  };
+
+  // Generate cache key for current page and filters
+  const getCacheKey = (page: number) => {
+    const filterParams = {
+      page,
+      date: selectedDate?.toISOString().split('T')[0] || null,
+      month: selectedMonth?.toISOString().split('T')[0].substring(0, 7) || null,
+      region: selectedRegion,
+      district: selectedDistrict,
+      substationType: selectedSubstationType,
+      searchTerm,
+      userRole: user?.role,
+      userDistrict: user?.district,
+      userRegion: user?.region
+    };
+    return `substationInspections_page_${JSON.stringify(filterParams)}`;
+  };
+
+  // Load data for specific page from server with caching and retry logic
+  const loadPageData = useCallback(async (page: number, retryCount = 0) => {
+    console.log('[InspectionManagementPage] loadPageData called with page:', page, 'retryCount:', retryCount);
+    setIsLoadingPage(true);
+    const cacheKey = getCacheKey(page);
+    let cached: any = null;
+    
+    try {
+      console.log('[InspectionManagementPage] Starting loadPageData execution...');
+      // Check cache first
+      cached = await cache.get(cacheKey) as any;
+      if (cached && cached.data && cached.timestamp) {
+        const cacheAge = Date.now() - cached.timestamp;
+        const maxAge = 5 * 60 * 1000; // 5 minutes
+        
+        if (cacheAge < maxAge) {
+          console.log(`[InspectionManagementPage] Using cached data for page ${page}, age: ${cacheAge}ms`);
+          setCurrentPageData(cached.data.records || cached.data);
+          setTotalRecords(cached.data.total || cached.data.length);
+          setIsLoadingPage(false);
+          setIsDataFromCache(true);
+          return;
+        }
+      }
+
+      const params = new URLSearchParams();
+    
+      // Apply role-based filtering
+      if (user && user.role !== "system_admin" && user.role !== "global_engineer") {
+        if (user.role === "district_engineer" || user.role === "technician" || user.role === "district_manager") {
+          params.append('district', user.district || '');
+        } else if (user.role === "regional_engineer" || user.role === "regional_general_manager") {
+          params.append('region', user.region || '');
+        }
+      }
+      
+      // Apply filters
+    if (selectedDate) {
+        params.append('date', selectedDate.toISOString().split('T')[0]);
+      }
+    if (selectedMonth) {
+        params.append('month', selectedMonth.toISOString().split('T')[0].substring(0, 7));
+      }
+      if (selectedRegion) {
+        const regionName = regions.find(r => r.id === selectedRegion)?.name;
+        if (regionName) params.append('region', regionName);
+      }
+      if (selectedDistrict) {
+        const districtName = districts.find(d => d.id === selectedDistrict)?.name;
+        if (districtName) params.append('district', districtName);
+      }
+      if (selectedSubstationType) {
+        params.append('substationType', selectedSubstationType);
+      }
+      if (searchTerm) {
+        params.append('search', searchTerm);
+      }
+        
+      // Server-side pagination parameters
+      const offset = (page - 1) * pageSize;
+      params.append('limit', pageSize.toString());
+      params.append('offset', offset.toString());
+      params.append('sort', 'createdAt');
+      params.append('order', 'desc');
+      params.append('countOnly', 'false');
+        
+      const apiUrl = `/api/substations?${params.toString()}`;
+      console.log('[InspectionManagementPage] Loading page', page, 'with URL:', apiUrl);
+        
+      console.log('[InspectionManagementPage] About to make API request...');
+      const response = await apiRequest(apiUrl);
+      console.log('[InspectionManagementPage] API Response received:', response);
+      console.log('[InspectionManagementPage] Response type:', typeof response);
+      console.log('[InspectionManagementPage] Response keys:', response ? Object.keys(response) : 'null/undefined');
+        
+      // Update current page data with improved response structure
+      const pageData = response?.data || response || [];
+      const total = response?.total || (Array.isArray(response) ? response.length : 0);
+        
+      console.log('[InspectionManagementPage] Processed pageData:', pageData);
+      console.log('[InspectionManagementPage] Processed total:', total);
+        
+      console.log('[InspectionManagementPage] Setting state with:', {
+        pageDataLength: pageData.length,
+        total,
+        pageDataSample: pageData.slice(0, 2)
+      });
+        
+      // Test state setters
+      console.log('[InspectionManagementPage] Before setCurrentPageData');
+      setCurrentPageData(pageData);
+      console.log('[InspectionManagementPage] After setCurrentPageData');
+        
+      console.log('[InspectionManagementPage] Before setTotalRecords');
+      setTotalRecords(total);
+      console.log('[InspectionManagementPage] After setTotalRecords');
+        
+      setIsDataFromCache(false);
+      setConnectionStatus('connected');
+        
+      console.log('[InspectionManagementPage] State set successfully');
+        
+      // Cache the page data
+      const cacheData = {
+        records: pageData,
+        total: total,
+        timestamp: Date.now()
+      };
+        
+      await cache.set(cacheKey, cacheData, { maxAge: 5 * 60 * 1000 }); // 5 minutes cache
+      console.log(`[InspectionManagementPage] Cached page ${page} data`);
+      
+      // Also store in offline storage for persistent offline viewing
+      try {
+        await storeInspectionsForOfflineViewing(pageData);
+        console.log(`[InspectionManagementPage] Stored ${pageData.length} inspections in offline storage for offline viewing`);
+      } catch (error) {
+        console.warn('[InspectionManagementPage] Failed to store inspections in offline storage:', error);
+      }
+        
+      console.log('[InspectionManagementPage] Loaded page', page, 'with', pageData.length, 'records. Total:', total);
+      console.log('[InspectionManagementPage] Pagination info:', {
+        page: response.page,
+        pageSize: response.pageSize,
+        totalPages: response.totalPages,
+        hasNextPage: response.hasNextPage,
+        hasPreviousPage: response.hasPreviousPage
+      });
+    } catch (error) {
+      console.error('Error loading page data:', error);
+        
+      // Retry logic for intermittent 500 errors
+      if (retryCount < 3 && (error.message?.includes('500') || error.message?.includes('Internal Server Error'))) {
+        const retryDelay = Math.pow(2, retryCount) * 1000; // Exponential backoff: 1s, 2s, 4s
+        console.log(`[InspectionManagementPage] Retrying page ${page} in ${retryDelay}ms (attempt ${retryCount + 1}/3)`);
+          
+        setConnectionStatus('retrying');
+        setTimeout(() => {
+          loadPageData(page, retryCount + 1);
+        }, retryDelay);
+        return;
+      }
+        
+      // If we have cached data, show it as fallback
+      if (cached && cached.data) {
+        console.log('[InspectionManagementPage] Using cached data as fallback due to server error');
+        setCurrentPageData(cached.data.records || cached.data);
+        setTotalRecords(cached.data.total || cached.data.length);
+        setIsDataFromCache(true);
+        setConnectionStatus('error');
+        toast.error('Server temporarily unavailable. Showing cached data.');
+      } else {
+        setConnectionStatus('error');
+        toast.error('Failed to load page data. Please try again.');
+      }
+    } finally {
+      setIsLoadingPage(false);
+    }
+  }, [user, selectedDate, selectedMonth, selectedRegion, selectedDistrict, selectedSubstationType, searchTerm, regions, districts]);
+
+  // Clear cache when filters change
+  const clearPageCache = async () => {
+    try {
+      // Clear all substation inspection page caches
+      const cacheInfo = await cache.getInfo();
+      const pageCacheKeys = cacheInfo
+        .filter(info => info.key.startsWith('substationInspections_page_'))
+        .map(info => info.key);
+        
+      for (const key of pageCacheKeys) {
+        await cache.delete(key);
+      }
+      console.log('[InspectionManagementPage] Cleared page cache, removed', pageCacheKeys.length, 'entries');
+    } catch (error) {
+      console.error('[InspectionManagementPage] Error clearing cache:', error);
+    }
+  };
+
+  // Debounced search effect
+  useEffect(() => {
+    const timeoutId = setTimeout(() => {
+      if (searchTerm !== undefined) {
+        setCurrentPage(1);
+        clearPageCache();
+      }
+    }, 500);
+
+    return () => clearTimeout(timeoutId);
+  }, [searchTerm]);
+
+  // Load initial data and when page/filters change
+  useEffect(() => {
+    console.log('[InspectionManagementPage] useEffect triggered with:', {
+      user: !!user,
+      currentPage,
+      selectedDate,
+      selectedMonth,
+      selectedRegion,
+      selectedDistrict,
+      selectedSubstationType,
+      searchTerm
+    });
+    if (user) {
+      console.log('[InspectionManagementPage] Calling loadPageData...');
+      loadPageData(currentPage);
+    }
+  }, [user, currentPage, selectedDate, selectedMonth, selectedRegion, selectedDistrict, selectedSubstationType, searchTerm]);
 
   // Filter districts based on selected region
   const filteredDistricts = useMemo(() => {
@@ -65,111 +358,100 @@ export default function InspectionManagementPage() {
     return districts.filter(d => d.regionId === selectedRegion);
   }, [districts, selectedRegion]);
 
-  const filteredInspections = useMemo(() => {
-    if (!savedInspections) return [];
+  // Use server-side paginated data instead of client-side filtering
+  const filteredInspections = currentPageData;
+
+  // Combine server data with offline data for display
+  const allInspections = useMemo(() => {
+    const serverInspections = filteredInspections.map(inspection => ({
+      ...inspection,
+      isOffline: false,
+      offlineId: null,
+      syncStatus: 'synced' as const
+    }));
     
-    let filtered = savedInspections;
-    
-    // Strict role-based filtering
-    if (user?.role === 'system_admin' || user?.role === 'global_engineer') {
-      // See all
-    } else if (user?.role === 'regional_engineer' || user?.role === 'project_engineer' || user?.role === 'regional_general_manager') {
-      filtered = filtered.filter(inspection => inspection.region === user.region);
-    } else if (user?.role === 'district_engineer' || user?.role === 'technician' || user?.role === 'district_manager') {
-      filtered = filtered.filter(inspection => inspection.district === user.district);
-    } else {
-      // Default: see nothing
-      filtered = [];
-    }
-    
-    // Apply date filter
-    if (selectedDate) {
-      filtered = filtered.filter(inspection => {
-        const inspectionDate = new Date(inspection.date);
-        return inspectionDate.toDateString() === selectedDate.toDateString();
-      });
-    }
-    
-    // Apply month filter
-    if (selectedMonth) {
-      filtered = filtered.filter(inspection => {
-        const inspectionDate = new Date(inspection.date);
-        return inspectionDate.getMonth() === selectedMonth.getMonth() && 
-               inspectionDate.getFullYear() === selectedMonth.getFullYear();
-      });
-    }
-    
-    // Apply region filter (for global engineer and admin)
-    if (selectedRegion && (user?.role === 'global_engineer' || user?.role === 'system_admin')) {
-      // Find the region name corresponding to the selectedRegion ID
-      const regionName = regions.find(r => r.id === selectedRegion)?.name;
-      if (regionName) {
-        filtered = filtered.filter(inspection => inspection.region === regionName);
-      }
-    }
-    
-    // Apply district filter (for regional engineer and above)
-    if (selectedDistrict && 
-        (user?.role === 'global_engineer' || 
-         user?.role === 'system_admin' || 
-         user?.role === 'regional_engineer')) {
-      // Find the district name corresponding to the selectedDistrict ID
-      const districtName = districts.find(d => d.id === selectedDistrict)?.name;
-      if (districtName) {
-        filtered = filtered.filter(inspection => inspection.district === districtName);
-      }
-    }
-    
-    // Apply search filter
-    if (searchTerm) {
-      const term = searchTerm.toLowerCase();
-      filtered = filtered.filter(inspection => 
-        inspection.substationNo.toLowerCase().includes(term) ||
-        inspection.region.toLowerCase().includes(term) ||
-        inspection.district.toLowerCase().includes(term)
-      );
-    }
-    
-    // Apply Substation Type filter
-    if (selectedSubstationType) {
-      filtered = filtered.filter(inspection => {
-        const isSecondary = inspection.substationType === 'secondary' ||
-                          (inspection.transformer && inspection.transformer.length > 0) ||
-                          (inspection.areaFuse && inspection.areaFuse.length > 0) ||
-                          (inspection.arrestors && inspection.arrestors.length > 0) ||
-                          (inspection.switchgear && inspection.switchgear.length > 0) ||
-                          (inspection.paintWork && inspection.paintWork.length > 0);
-        
-        if (selectedSubstationType === 'primary') {
-          return !isSecondary; // Include if NOT secondary
-        } else if (selectedSubstationType === 'secondary') {
-          return isSecondary; // Include if secondary
-        }
-        return true; // Should not happen if selectedSubstationType is not null
-      });
-    }
-    
-    // Sort by date (and inspectionDate) descending so most recent is first
-    filtered = filtered.slice().sort((a, b) => {
-      // Prefer inspectionDate if available, else fallback to date
-      const dateA = new Date(a.inspectionDate || a.date);
-      const dateB = new Date(b.inspectionDate || b.date);
-      return dateB.getTime() - dateA.getTime();
+    const offlineInspectionsFormatted = offlineInspections.map(inspection => {
+      // Determine inspection type and ensure proper structure
+      const isSecondary = inspection.data.substationType === 'secondary' || 
+                         inspection.data.transformer || 
+                         inspection.data.areaFuse || 
+                         inspection.data.arrestors || 
+                         inspection.data.switchgear || 
+                         inspection.data.paintWork;
+      
+      // Create a properly structured inspection object
+      const formattedInspection = {
+        ...inspection.data,
+        id: inspection.id,
+        isOffline: true,
+        offlineId: inspection.id,
+        syncStatus: inspection.syncStatus,
+        // Ensure offline inspections have required fields
+        substationNo: inspection.data.substationNo || 'Offline',
+        region: inspection.data.region || 'Offline',
+        district: inspection.data.district || 'Offline',
+        date: inspection.data.date || inspection.data.createdAt?.split('T')[0] || 'Offline',
+        status: inspection.data.status || 'Pending',
+        substationType: inspection.data.substationType || (isSecondary ? 'secondary' : 'primary'),
+        type: inspection.data.type || (isSecondary ? 'secondary' : 'primary'),
+        // Ensure items array exists for consistency
+        items: inspection.data.items || []
+      };
+      
+      return formattedInspection;
     });
     
-    return filtered;
-  }, [savedInspections, user, selectedDate, selectedMonth, selectedRegion, selectedDistrict, searchTerm, selectedSubstationType]);
+    // Combine and sort by date (newest first)
+    const combined = [...serverInspections, ...offlineInspectionsFormatted];
+    return combined.sort((a, b) => {
+      const dateA = new Date(a.date || a.createdAt || 0);
+      const dateB = new Date(b.date || b.createdAt || 0);
+      return dateB.getTime() - dateA.getTime();
+    });
+  }, [filteredInspections, offlineInspections]);
+
+  // Load stored viewing data when offline and no server data
+  useEffect(() => {
+    if (isOffline && filteredInspections.length === 0) {
+      offlineStorageCompat.getStoredInspectionsForViewing().then(data => {
+        if (data.length > 0) {
+          console.log('[InspectionManagementPage] Loaded stored viewing data for offline viewing:', data.length);
+          // Update the state to include stored data
+          setCurrentPageData(data);
+        }
+      }).catch(error => {
+        console.warn('[InspectionManagementPage] Failed to load stored viewing data:', error);
+      });
+    }
+  }, [filteredInspections, isOffline]);
+
+  // Load stored viewing data when going offline
+  useEffect(() => {
+    const loadStoredViewingData = async () => {
+      if (isOffline && currentPageData.length === 0) {
+        try {
+          const storedData = await offlineStorageCompat.getStoredInspectionsForViewing();
+          if (storedData.length > 0) {
+            console.log('[InspectionManagementPage] Loaded stored viewing data for offline viewing:', storedData.length);
+            setCurrentPageData(storedData);
+            setTotalRecords(storedData.length);
+          }
+        } catch (error) {
+          console.warn('[InspectionManagementPage] Failed to load stored viewing data:', error);
+        }
+      }
+    };
+
+    loadStoredViewingData();
+  }, [isOffline, currentPageData.length]);
 
   // Calculate pagination
-  const totalPages = Math.ceil(filteredInspections.length / itemsPerPage);
-  const paginatedInspections = useMemo(() => {
-    const startIndex = (currentPage - 1) * itemsPerPage;
-    return filteredInspections.slice(startIndex, startIndex + itemsPerPage);
-  }, [filteredInspections, currentPage]);
+  const totalPages = Math.ceil(totalRecords / pageSize);
 
   // Reset pagination when filters change
   useEffect(() => {
     setCurrentPage(1);
+    clearPageCache(); // Clear cache when filters change
   }, [selectedDate, selectedMonth, selectedRegion, selectedDistrict, searchTerm, selectedSubstationType]);
 
   // Reset all filters
@@ -180,6 +462,8 @@ export default function InspectionManagementPage() {
     setSelectedDistrict(null);
     setSearchTerm("");
     setSelectedSubstationType(null);
+    setCurrentPage(1); // Reset to first page
+    clearPageCache(); // Clear cache when filters are reset
   };
 
   const handleView = (id: string) => {
@@ -298,9 +582,9 @@ export default function InspectionManagementPage() {
     // Create and download file
     const blob = new Blob([csvString], { type: "text/csv;charset=utf-8;" });
     const link = document.createElement("a");
-    const url = URL.createObjectURL(blob);
-    link.setAttribute("href", url);
-    link.setAttribute("download", `substation-inspection-${inspection.substationNo}-${formatDate(inspection.date)}.csv`);
+    const downloadUrl = URL.createObjectURL(blob);
+    link.setAttribute("href", downloadUrl);
+    link.setAttribute("download", `substation-inspections-report-${new Date().toISOString().split('T')[0]}.csv`);
     link.style.visibility = "hidden";
     document.body.appendChild(link);
     link.click();
@@ -309,7 +593,58 @@ export default function InspectionManagementPage() {
     toast.success("CSV report generated successfully");
   };
 
-  const handleExportAllToCSV = () => {
+  // Export loading states
+  const [isExportingCSV, setIsExportingCSV] = useState(false);
+  const [isExportingPDF, setIsExportingPDF] = useState(false);
+
+  const handleExportAllToCSV = async () => {
+    setIsExportingCSV(true);
+    try {
+      // Fetch all data for export (not just current page)
+      const params = new URLSearchParams();
+      
+      // Apply role-based filtering
+      if (user && user.role !== "system_admin" && user.role !== "global_engineer") {
+        if (user.role === "district_engineer" || user.role === "technician" || user.role === "district_manager") {
+          params.append('district', user.district || '');
+        } else if (user.role === "regional_engineer" || user.role === "regional_general_manager") {
+          params.append('region', user.region || '');
+        }
+      }
+      
+      // Apply filters
+      if (selectedDate) {
+        params.append('date', selectedDate.toISOString().split('T')[0]);
+      }
+      if (selectedMonth) {
+        params.append('month', selectedMonth.toISOString().split('T')[0].substring(0, 7));
+      }
+      if (selectedRegion) {
+        const regionName = regions.find(r => r.id === selectedRegion)?.name;
+        if (regionName) params.append('region', regionName);
+      }
+      if (selectedDistrict) {
+        const districtName = districts.find(d => d.id === selectedDistrict)?.name;
+        if (districtName) params.append('district', districtName);
+      }
+      if (selectedSubstationType) {
+        params.append('substationType', selectedSubstationType);
+      }
+      if (searchTerm) {
+        params.append('search', searchTerm);
+      }
+      
+      // Get all data for export (no pagination)
+      params.append('limit', '10000'); // Large limit to get all data
+      params.append('offset', '0');
+      params.append('sort', 'createdAt');
+      params.append('order', 'desc');
+      params.append('countOnly', 'false');
+      
+      const apiUrl = `/api/substations?${params.toString()}`;
+      const response = await apiRequest(apiUrl);
+      const allInspections = response?.data || response || [];
+      
     // Create CSV content with headers
     const headers = [
       "Inspection No",
@@ -335,7 +670,7 @@ export default function InspectionManagementPage() {
     const rows = [headers];
 
     // Add each inspection as rows
-    filteredInspections.forEach((inspection, index) => {
+      allInspections.forEach((inspection, index) => {
       // Get all items based on substation type
       const isSecondary = inspection.substationType === 'secondary' ||
                           (inspection.transformer && inspection.transformer.length > 0) ||
@@ -418,8 +753,8 @@ export default function InspectionManagementPage() {
     });
 
     // Calculate summary statistics
-    const totalInspections = filteredInspections.length;
-    const totalItems = filteredInspections.reduce((sum, inspection) => {
+      const totalInspections = allInspections.length;
+      const totalItems = allInspections.reduce((sum, inspection) => {
       const isSecondary = inspection.substationType === 'secondary' ||
                           (inspection.transformer && inspection.transformer.length > 0) ||
                           (inspection.areaFuse && inspection.areaFuse.length > 0) ||
@@ -437,7 +772,7 @@ export default function InspectionManagementPage() {
       return sum + items.length;
     }, 0);
 
-    const totalGoodItems = filteredInspections.reduce((sum, inspection) => {
+      const totalGoodItems = allInspections.reduce((sum, inspection) => {
       const isSecondary = inspection.substationType === 'secondary' ||
                           (inspection.transformer && inspection.transformer.length > 0) ||
                           (inspection.areaFuse && inspection.areaFuse.length > 0) ||
@@ -484,8 +819,8 @@ export default function InspectionManagementPage() {
     // Create and download file
     const blob = new Blob([csvString], { type: "text/csv;charset=utf-8;" });
     const link = document.createElement("a");
-    const url = URL.createObjectURL(blob);
-    link.setAttribute("href", url);
+      const downloadUrl = URL.createObjectURL(blob);
+      link.setAttribute("href", downloadUrl);
     link.setAttribute("download", `substation-inspections-report-${new Date().toISOString().split('T')[0]}.csv`);
     link.style.visibility = "hidden";
     document.body.appendChild(link);
@@ -493,10 +828,62 @@ export default function InspectionManagementPage() {
     document.body.removeChild(link);
     
     toast.success("All inspections exported to CSV successfully");
+    } catch (error) {
+      toast.error("Failed to generate CSV report");
+      console.error("Error generating CSV:", error);
+    } finally {
+      setIsExportingCSV(false);
+    }
   };
 
   const handleExportAllToPDF = async () => {
+    setIsExportingPDF(true);
     try {
+      // Fetch all data for export (not just current page)
+      const params = new URLSearchParams();
+      
+      // Apply role-based filtering
+      if (user && user.role !== "system_admin" && user.role !== "global_engineer") {
+        if (user.role === "district_engineer" || user.role === "technician" || user.role === "district_manager") {
+          params.append('district', user.district || '');
+        } else if (user.role === "regional_engineer" || user.role === "regional_general_manager") {
+          params.append('region', user.region || '');
+        }
+      }
+      
+      // Apply filters
+      if (selectedDate) {
+        params.append('date', selectedDate.toISOString().split('T')[0]);
+      }
+      if (selectedMonth) {
+        params.append('month', selectedMonth.toISOString().split('T')[0].substring(0, 7));
+      }
+      if (selectedRegion) {
+        const regionName = regions.find(r => r.id === selectedRegion)?.name;
+        if (regionName) params.append('region', regionName);
+      }
+      if (selectedDistrict) {
+        const districtName = districts.find(d => d.id === selectedDistrict)?.name;
+        if (districtName) params.append('district', districtName);
+      }
+      if (selectedSubstationType) {
+        params.append('substationType', selectedSubstationType);
+      }
+      if (searchTerm) {
+        params.append('search', searchTerm);
+      }
+      
+      // Get all data for export (no pagination)
+      params.append('limit', '10000'); // Large limit to get all data
+      params.append('offset', '0');
+      params.append('sort', 'createdAt');
+      params.append('order', 'desc');
+      params.append('countOnly', 'false');
+      
+      const apiUrl = `/api/substations?${params.toString()}`;
+      const response = await apiRequest(apiUrl);
+      const allInspections = response?.data || response || [];
+      
       // Create a single PDF with all inspections
       const doc = await PDFDocument.create();
       const page = doc.addPage([595.28, 841.89]); // A4 size
@@ -533,8 +920,8 @@ export default function InspectionManagementPage() {
       // Add report metadata
       const metadata = [
         { label: "Report Generated", value: new Date().toLocaleString() },
-        { label: "Total Inspections", value: filteredInspections.length.toString() },
-        { label: "Report Period", value: `${formatDate(filteredInspections[0]?.date)} to ${formatDate(filteredInspections[filteredInspections.length - 1]?.date)}` },
+        { label: "Total Inspections", value: allInspections.length.toString() },
+        { label: "Report Period", value: `${formatDate(allInspections[0]?.date)} to ${formatDate(allInspections[allInspections.length - 1]?.date)}` },
       ];
 
       metadata.forEach(item => {
@@ -570,18 +957,18 @@ export default function InspectionManagementPage() {
       y -= lineHeight * 1.5;
 
       // Calculate overall statistics
-      const totalItems = filteredInspections.reduce((sum, inspection) => sum + inspection.items.length, 0);
-      const totalGoodItems = filteredInspections.reduce((sum, inspection) => 
+      const pdfTotalItems = allInspections.reduce((sum, inspection) => sum + inspection.items.length, 0);
+      const pdfTotalGoodItems = allInspections.reduce((sum, inspection) => 
         sum + inspection.items.filter(item => item.status === "good").length, 0);
-      const totalBadItems = filteredInspections.reduce((sum, inspection) => 
+      const pdfTotalBadItems = allInspections.reduce((sum, inspection) => 
         sum + inspection.items.filter(item => item.status === "bad").length, 0);
-      const overallPercentageGood = totalItems > 0 ? (totalGoodItems / totalItems) * 100 : 0;
+      const overallPercentageGood = pdfTotalItems > 0 ? (pdfTotalGoodItems / pdfTotalItems) * 100 : 0;
 
       const summaryText = [
-        `Total Substations Inspected: ${filteredInspections.length}`,
-        `Total Items Checked: ${totalItems}`,
-        `Items in Good Condition: ${totalGoodItems} (${overallPercentageGood.toFixed(1)}%)`,
-        `Items Requiring Attention: ${totalBadItems} (${(100 - overallPercentageGood).toFixed(1)}%)`,
+        `Total Substations Inspected: ${allInspections.length}`,
+        `Total Items Checked: ${pdfTotalItems}`,
+        `Items in Good Condition: ${pdfTotalGoodItems} (${overallPercentageGood.toFixed(1)}%)`,
+        `Items Requiring Attention: ${pdfTotalBadItems} (${(100 - overallPercentageGood).toFixed(1)}%)`,
       ];
 
       summaryText.forEach(text => {
@@ -598,7 +985,7 @@ export default function InspectionManagementPage() {
       y -= lineHeight * 2;
 
       // Add each inspection
-      for (const inspection of filteredInspections) {
+      for (const inspection of allInspections) {
         // Check if we need a new page
         if (y < margin + 200) {
           const newPage = doc.addPage([595.28, 841.89]);
@@ -648,9 +1035,9 @@ export default function InspectionManagementPage() {
         y -= lineHeight;
 
         // Add checklist items by category
-        const categories = [...new Set(inspection.items.map(item => item.category))];
+        const categories = Array.from(new Set(inspection.items.map(item => item.category))) as string[];
         
-        categories.forEach(category => {
+        categories.forEach((category: string) => {
           // Check if we need a new page for this category
           if (y < margin + 150) {
             const newPage = doc.addPage([595.28, 841.89]);
@@ -761,19 +1148,21 @@ export default function InspectionManagementPage() {
       // Save the PDF
       const pdfBytes = await doc.save();
       const blob = new Blob([pdfBytes], { type: 'application/pdf' });
-      const url = URL.createObjectURL(blob);
+      const pdfUrl = URL.createObjectURL(blob);
       const link = document.createElement('a');
-      link.href = url;
+      link.href = pdfUrl;
       link.download = `substation-inspections-report-${new Date().toISOString().split('T')[0]}.pdf`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+      URL.revokeObjectURL(pdfUrl);
 
       toast.success("All inspections exported to PDF successfully");
     } catch (error) {
       toast.error("Failed to generate PDF report");
       console.error("Error generating PDF:", error);
+    } finally {
+      setIsExportingPDF(false);
     }
   };
 
@@ -789,10 +1178,37 @@ export default function InspectionManagementPage() {
 
   // Add online status listener
   useEffect(() => {
-    const handleOnlineStatusChange = () => {
+    const handleOnlineStatusChange = async () => {
       if (navigator.onLine) {
-        console.log('Device is back online, refreshing data...');
-        refreshInspections();
+        console.log('Device is back online, checking for offline items to sync...');
+        
+        // First refresh the data to get current state
+        await refreshInspections();
+        
+        // Check if there are offline items to sync
+        if (totalOfflineItems > 0) {
+          console.log(`Found ${totalOfflineItems} offline items, starting automatic sync...`);
+          
+          // Show toast notification
+          toast.success(`Device is back online! Automatically syncing ${totalOfflineItems} offline items...`);
+          
+          // Set auto-syncing state
+          setIsAutoSyncing(true);
+          
+          // Start automatic sync
+          try {
+            await startSync();
+          } catch (error) {
+            console.error('Automatic sync failed:', error);
+            toast.error('Automatic sync failed. Please use manual sync button.');
+          } finally {
+            // Clear auto-syncing state
+            setIsAutoSyncing(false);
+          }
+        } else {
+          console.log('No offline items to sync');
+          toast.success('Device is back online! All data is up to date.');
+        }
       }
     };
 
@@ -802,34 +1218,121 @@ export default function InspectionManagementPage() {
       refreshInspections();
     };
 
+    // Listen for offline sync completion event
+    const handleOfflineSyncCompleted = (event: CustomEvent) => {
+      console.log('Offline sync completed:', event.detail);
+      setIsAutoSyncing(false);
+      
+      if (event.detail.syncedInspections > 0) {
+        toast.success(`Successfully synced ${event.detail.syncedInspections} offline items!`);
+      }
+      
+      // Refresh data to show updated sync status
+      refreshInspections();
+    };
+
     window.addEventListener('online', handleOnlineStatusChange);
     window.addEventListener('substationInspectionSyncCompleted', handleSyncCompleted);
+    window.addEventListener('offlineSyncCompleted', handleOfflineSyncCompleted as EventListener);
 
     return () => {
       window.removeEventListener('online', handleOnlineStatusChange);
       window.removeEventListener('substationInspectionSyncCompleted', handleSyncCompleted);
+      window.removeEventListener('offlineSyncCompleted', handleOfflineSyncCompleted as EventListener);
     };
-  }, [refreshInspections]);
+  }, [refreshInspections, totalOfflineItems, startSync]);
 
   return (
     <Layout>
       <div className="container mx-auto py-8">
-        <div className="flex justify-between items-center mb-6">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+          <div>
           <h1 className="text-3xl font-bold tracking-tight">Substation Inspections</h1>
-          <div className="flex space-x-4 md:space-x-4 flex-wrap justify-end">
+            <p className="text-muted-foreground">
+              Manage and monitor substation inspection records
+            </p>
+          </div>
+          
+          {/* Offline Status Indicators */}
+          <div className="flex flex-col sm:flex-row items-center gap-3">
+            <OfflineBadge showDetails={true} />
+            
+            {isOffline && (
+              <div className="flex items-center gap-2 text-sm text-yellow-600 bg-yellow-50 px-3 py-2 rounded-md border border-yellow-200">
+                <WifiOff className="h-4 w-4 flex-shrink-0" />
+                <span>Working offline</span>
+              </div>
+            )}
+            
+            {isAutoSyncing && (
+              <div className="flex items-center gap-2 text-sm text-blue-600 bg-blue-50 px-3 py-2 rounded-md border border-blue-200">
+                <RefreshCw className="h-4 w-4 flex-shrink-0 animate-spin" />
+                <span>Auto-syncing offline data...</span>
+              </div>
+            )}
+            
+            {totalOfflineItems > 0 && !isAutoSyncing && (
+              <div className="flex items-center gap-2 text-sm text-orange-600 bg-orange-50 px-3 py-2 rounded-md border border-orange-200">
+                <Database className="h-4 w-4 flex-shrink-0" />
+                <span>{totalOfflineItems} items pending sync</span>
+              </div>
+            )}
+          </div>
+        </div>
+        
+        {/* Action Buttons */}
+        <div className="flex flex-wrap gap-2 mb-6">
             <Button 
               onClick={() => navigate("/asset-management/substation-inspection")}
               variant="default"
             >
               New Inspection
             </Button>
+          <Button
+            onClick={() => {
+              setCurrentPage(1);
+              clearPageCache();
+              loadPageData(1);
+            }}
+            variant="outline"
+            disabled={isLoadingPage}
+          >
+            <svg className={`h-4 w-4 mr-2 ${isLoadingPage ? 'animate-spin' : ''}`} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4.824 3 7.938l3-2.647z"></path>
+            </svg>
+            Refresh
+            </Button>
             <Button
               onClick={handleExportAllToCSV}
               variant="outline"
-            >
+            disabled={isExportingCSV}
+          >
+            {isExportingCSV ? (
+              <svg className="animate-spin h-4 w-4 mr-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4.824 3 7.938l3-2.647z"></path>
+              </svg>
+            ) : (
+              <Download className="h-4 w-4 mr-2" />
+            )}
               Export All to CSV
             </Button>
-          </div>
+          <Button
+            onClick={handleExportAllToPDF}
+            variant="outline"
+            disabled={isExportingPDF}
+          >
+            {isExportingPDF ? (
+              <svg className="animate-spin h-4 w-4 mr-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4.824 3 7.938l3-2.647z"></path>
+              </svg>
+            ) : (
+              <FileText className="h-4 w-4 mr-2" />
+            )}
+            Export All to PDF
+            </Button>
         </div>
         
         {/* Filters */}
@@ -938,18 +1441,48 @@ export default function InspectionManagementPage() {
             <CardTitle>Search Inspections</CardTitle>
           </CardHeader>
           <CardContent>
+            <div className="flex items-center space-x-2">
             <Input
               placeholder="Search by substation number, region or district..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="max-w-md"
-            />
+                disabled={isLoadingPage}
+              />
+              {isLoadingPage && (
+                <svg className="animate-spin h-4 w-4 text-blue-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+              )}
+            </div>
           </CardContent>
         </Card>
         
         <div className="rounded-md border">
           <Table>
-            <TableCaption>List of all substation inspections</TableCaption>
+            <TableCaption>
+              {isLoadingPage ? (
+                <div className="flex items-center justify-center py-4">
+                  <svg className="animate-spin h-5 w-5 text-blue-500 mr-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                  </svg>
+                  Loading substation inspections...
+                </div>
+              ) : (
+                <div className="flex flex-col items-center gap-2">
+                  <span>List of all substation inspections</span>
+                  <div className="flex items-center gap-4 text-sm text-muted-foreground">
+                    <span>📊 Server: {totalRecords} records</span>
+                    {offlineInspections.length > 0 && (
+                      <span>💾 Offline: {offlineInspections.length} pending</span>
+                    )}
+                    <span>📋 Total: {allInspections.length} inspections</span>
+                  </div>
+                </div>
+              )}
+            </TableCaption>
             <TableHeader>
               <TableRow>
                 <TableHead>Date</TableHead>
@@ -964,28 +1497,71 @@ export default function InspectionManagementPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {paginatedInspections.length > 0 ? (
-                paginatedInspections.map((inspection) => {
-                  // Calculate counts directly from inspection.items, handling undefined
-                  const goodItems = inspection.items ? inspection.items.filter(item => item?.status === "good").length : 0;
-                  const badItems = inspection.items ? inspection.items.filter(item => item?.status === "bad").length : 0;
-                  const statusSummary = (
+              {isLoadingPage ? (
+                <TableRow>
+                  <TableCell colSpan={9} className="text-center py-8">
+                    <div className="flex items-center justify-center">
+                      <svg className="animate-spin h-6 w-6 text-blue-500 mr-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                      </svg>
+                      <span className="text-lg">Loading substation inspections...</span>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ) : allInspections.length > 0 ? (
+                allInspections.map((inspection) => {
+                  // Determine if the inspection is offline
+                  const isOffline = inspection.isOffline;
+                  
+                  // Calculate counts for online inspections
+                  let goodItems = 0;
+                  let badItems = 0;
+                  let statusSummary = null;
+                  
+                  if (!isOffline && inspection.items && Array.isArray(inspection.items)) {
+                    goodItems = inspection.items.filter(item => item?.status === "good").length;
+                    badItems = inspection.items.filter(item => item?.status === "bad").length;
+                    statusSummary = (
                     <div className="flex items-center gap-1">
                       <span className="text-green-600 font-medium">{goodItems} good</span>
                       <span>/</span>
                       <span className="text-red-600 font-medium">{badItems} bad</span>
                     </div>
                   );
-
-                  const syncStatus = inspection.syncStatus === 'pending' ? (
+                  } else if (isOffline) {
+                    // For offline inspections, show offline status
+                    statusSummary = (
+                      <div className="text-gray-500 text-sm">
+                        Offline Data
+                      </div>
+                    );
+                  }
+                  
+                  const syncStatus = isOffline ? (
                     <div className="flex items-center gap-1">
-                      <span className="text-yellow-600 font-medium">Pending</span>
-                      <span className="text-xs text-muted-foreground">(Offline)</span>
+                      {inspection.syncStatus === 'pending' ? (
+                        <Badge variant="secondary" className="bg-yellow-100 text-yellow-800 border-yellow-200">
+                          <WifiOff className="h-3 w-3 mr-1" />
+                          Offline Pending
+                        </Badge>
+                      ) : inspection.syncStatus === 'failed' ? (
+                        <Badge variant="destructive">
+                          <WifiOff className="h-3 w-3 mr-1" />
+                          Sync Failed
+                        </Badge>
+                      ) : (
+                        <Badge variant="outline">
+                          <WifiOff className="h-3 w-3 mr-1" />
+                          Offline
+                        </Badge>
+                      )}
                     </div>
                   ) : (
-                    <div className="flex items-center gap-1">
-                      <span className="text-green-600 font-medium">Synced</span>
-                    </div>
+                    <Badge variant="default" className="bg-green-100 text-green-800 border-green-200">
+                      <Wifi className="h-3 w-3 mr-1" />
+                      Online
+                    </Badge>
                   );
                   
                   return (
@@ -1002,14 +1578,14 @@ export default function InspectionManagementPage() {
                       <TableCell>{inspection.substationNo}</TableCell>
                       <TableCell>{inspection.region}</TableCell>
                       <TableCell>{inspection.district}</TableCell>
-                      <TableCell className="capitalize">{inspection.type}</TableCell>
+                      <TableCell className="capitalize">{inspection.type || 'N/A'}</TableCell>
                       <TableCell className="capitalize">
                         {inspection.substationType === 'secondary' ||
-                         (inspection.transformer && inspection.transformer.length > 0) ||
-                         (inspection.areaFuse && inspection.areaFuse.length > 0) ||
-                         (inspection.arrestors && inspection.arrestors.length > 0) ||
-                         (inspection.switchgear && inspection.switchgear.length > 0) ||
-                         (inspection.paintWork && inspection.paintWork.length > 0) ?
+                         (inspection.transformer && Array.isArray(inspection.transformer) && inspection.transformer.length > 0) ||
+                         (inspection.areaFuse && Array.isArray(inspection.areaFuse) && inspection.areaFuse.length > 0) ||
+                         (inspection.arrestors && Array.isArray(inspection.arrestors) && inspection.arrestors.length > 0) ||
+                         (inspection.switchgear && Array.isArray(inspection.switchgear) && inspection.switchgear.length > 0) ||
+                         (inspection.paintWork && Array.isArray(inspection.paintWork) && inspection.paintWork.length > 0) ?
                          'secondary' : 'primary'}
                       </TableCell>
                       <TableCell>
@@ -1076,8 +1652,30 @@ export default function InspectionManagementPage() {
                 })
               ) : (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center py-4">
-                    No inspections found
+                  <TableCell colSpan={9} className="text-center py-8">
+                    <div className="flex flex-col items-center space-y-2">
+                      <svg className="h-12 w-12 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                      </svg>
+                      <div className="text-lg font-medium text-gray-900">No inspections found</div>
+                      <div className="text-sm text-gray-500">
+                        {searchTerm || selectedDate || selectedMonth || selectedRegion || selectedDistrict || selectedSubstationType
+                          ? "Try adjusting your filters or search terms"
+                          : "No substation inspections have been created yet"}
+                      </div>
+                      {offlineInspections.length > 0 && (
+                        <div className="mt-4 p-4 bg-blue-50 border border-blue-200 rounded-lg">
+                          <div className="flex items-center gap-2 text-blue-800">
+                            <WifiOff className="h-5 w-5" />
+                            <span className="font-medium">Offline Inspections Available</span>
+                          </div>
+                          <p className="text-sm text-blue-700 mt-1">
+                            You have {offlineInspections.length} inspection(s) saved offline. 
+                            They will appear in the table above when you're online or after syncing.
+                          </p>
+                        </div>
+                      )}
+                    </div>
                   </TableCell>
                 </TableRow>
               )}
@@ -1086,50 +1684,51 @@ export default function InspectionManagementPage() {
         </div>
 
         {/* Pagination Controls */}
-        <div className="flex items-center justify-between mt-4 flex-wrap">
-          <div className="text-sm text-muted-foreground">
-            Showing {((currentPage - 1) * itemsPerPage) + 1} to {Math.min(currentPage * itemsPerPage, filteredInspections.length)} of {filteredInspections.length} inspections
+        {totalPages > 1 && (
+          <div className="flex items-center justify-between px-4 py-3 border-t">
+            <div className="flex-1 text-sm text-muted-foreground">
+              {isLoadingPage ? (
+                "Loading..."
+              ) : (
+                <>
+                  Showing {((currentPage - 1) * pageSize) + 1} to {Math.min(currentPage * pageSize, totalRecords)} of {totalRecords} server results
+                  {offlineInspections.length > 0 && (
+                    <span className="ml-2 text-blue-600">💾 +{offlineInspections.length} offline</span>
+                  )}
+                  {isDataFromCache && (
+                    <span className="ml-2 text-blue-600">📋 Cached</span>
+                  )}
+                  {connectionStatus === 'retrying' && (
+                    <span className="ml-2 text-yellow-600">🔄 Retrying</span>
+                  )}
+                  {connectionStatus === 'error' && (
+                    <span className="ml-2 text-red-600">⚠️ Connection Error</span>
+                  )}
+                </>
+              )}
           </div>
           <div className="flex items-center space-x-2">
             <Button
               variant="outline"
               size="sm"
-              onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
-              disabled={currentPage === 1}
+                onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                disabled={currentPage === 1 || isLoadingPage}
             >
               <ChevronLeft className="h-4 w-4" />
               Previous
             </Button>
-            <div className="flex items-center space-x-1">
-              <span className="text-sm">Page</span>
-              <Select
-                value={currentPage.toString()}
-                onValueChange={(value) => setCurrentPage(parseInt(value))}
-              >
-                <SelectTrigger className="w-[70px] h-8">
-                  <SelectValue placeholder={currentPage.toString()} />
-                </SelectTrigger>
-                <SelectContent>
-                  {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
-                    <SelectItem key={page} value={page.toString()}>
-                      {page}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <span className="text-sm">of {totalPages}</span>
-            </div>
             <Button
               variant="outline"
               size="sm"
-              onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
-              disabled={currentPage === totalPages}
+                onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                disabled={currentPage === totalPages || isLoadingPage}
             >
               Next
               <ChevronRight className="h-4 w-4" />
             </Button>
           </div>
         </div>
+        )}
       </div>
     </Layout>
   );

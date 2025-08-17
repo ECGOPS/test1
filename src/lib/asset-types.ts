@@ -63,6 +63,11 @@ export interface LoadMonitoringData extends BaseRecord {
     id: string;
     name: string;
   };
+
+  // Offline Display Properties (added for UI)
+  isOffline?: boolean;
+  offlineAction?: 'create' | 'update' | 'delete';
+  offlineTimestamp?: number;
 }
 
 export type ConditionStatus = 'good' | 'bad';

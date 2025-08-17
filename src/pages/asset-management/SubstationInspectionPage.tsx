@@ -19,9 +19,10 @@ import { ConditionStatus, InspectionItem } from "@/lib/types";
 import { SubstationInspection } from "@/lib/asset-types";
 import { useAzureADAuth } from "@/contexts/AzureADAuthContext";
 import { useData } from "@/contexts/DataContext";
+import { useOffline } from "@/contexts/OfflineContext";
 import { useNavigate, useParams, Link } from "react-router-dom";
 import { SubstationInspectionService } from "@/services/SubstationInspectionService";
-import { ChevronLeft, ChevronRight, ChevronRightIcon, Camera, Upload, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, ChevronRightIcon, Camera, Upload, X, Wifi, WifiOff, Save, Database, Loader2 } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -31,6 +32,7 @@ import {
 } from "@/components/ui/dialog";
 import Webcam from "react-webcam";
 import { PhotoService } from "@/services/PhotoService";
+import { OfflineBadge } from "@/components/common/OfflineBadge";
 
 interface Category {
   id: string;
@@ -41,12 +43,21 @@ interface Category {
 export default function SubstationInspectionPage() {
   const { user } = useAzureADAuth();
   const { regions, districts, saveInspection, getSavedInspection, savedInspections } = useData();
+  const { 
+    isOnline, 
+    isOffline, 
+    saveInspectionOffline, 
+    savePhotoOffline, 
+    startSync,
+    pendingInspections,
+    pendingPhotos,
+    totalOfflineItems
+  } = useOffline();
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
   const inspectionService = SubstationInspectionService.getInstance();
   
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isOnline, setIsOnline] = useState(inspectionService.isInternetAvailable());
   const [regionId, setRegionId] = useState<string>("");
   const [districtId, setDistrictId] = useState<string>("");
   const [currentPage, setCurrentPage] = useState(1);
@@ -104,6 +115,11 @@ export default function SubstationInspectionPage() {
   const didInit = useRef(false);
   const didEditInit = useRef(false);
   const [afterCapturedImages, setAfterCapturedImages] = useState<string[]>([]);
+
+  // Offline functionality state
+  const [isSavingOffline, setIsSavingOffline] = useState(false);
+  const [offlineInspectionId, setOfflineInspectionId] = useState<string | null>(null);
+  const [lastSavedOffline, setLastSavedOffline] = useState<Date | null>(null);
 
   // Add video constraints
   const videoConstraints = {
@@ -825,7 +841,7 @@ export default function SubstationInspectionPage() {
   // Add online status listener
   useEffect(() => {
     const handleOnlineStatusChange = () => {
-      setIsOnline(inspectionService.isInternetAvailable());
+      // Online status is now managed by the offline context
     };
 
     window.addEventListener('online', handleOnlineStatusChange);
@@ -1676,6 +1692,97 @@ export default function SubstationInspectionPage() {
 
   const totalPages = 8;
 
+  // Handle offline save
+  const handleOfflineSave = async () => {
+    setIsSavingOffline(true);
+    
+    try {
+      // Get the selected region and district names
+      const selectedRegionName = regions.find(r => r.id === regionId)?.name || "";
+      const selectedDistrictName = districts.find(d => d.id === districtId)?.name || "";
+      
+      // Get all inspection items from categories
+      const inspectionItems = {
+        generalBuilding: formData.generalBuilding || [],
+        controlEquipment: formData.controlEquipment || [],
+        basement: formData.basement || [],
+        powerTransformer: formData.powerTransformer || [],
+        outdoorEquipment: formData.outdoorEquipment || [],
+        siteCondition: formData.siteCondition || []
+      };
+
+      // Prepare inspection data for offline storage
+      const inspectionData = {
+        ...formData,
+        region: selectedRegionName,
+        district: selectedDistrictName,
+        regionId: regionId,
+        districtId: districtId,
+        type: "indoor", // Keep the original type (indoor/outdoor)
+        substationType: "primary", // Explicitly set substationType for primary substation
+        items: inspectionItems,
+        // Store base64 images for offline storage
+        images: capturedImages || [],
+        afterImages: afterCapturedImages || [],
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+
+      // Save inspection to offline storage
+      const offlineId = await saveInspectionOffline(inspectionData);
+      setOfflineInspectionId(offlineId);
+      setLastSavedOffline(new Date());
+
+      // Save photos to offline storage
+      if (capturedImages && capturedImages.length > 0) {
+        for (let i = 0; i < capturedImages.length; i++) {
+          const base64Image = capturedImages[i];
+          const filename = `before_${i + 1}_${Date.now()}.jpg`;
+          
+          await savePhotoOffline(
+            offlineId,
+            base64Image,
+            filename,
+            'before',
+            'image/jpeg'
+          );
+        }
+      }
+
+      if (afterCapturedImages && afterCapturedImages.length > 0) {
+        for (let i = 0; i < afterCapturedImages.length; i++) {
+          const base64Image = afterCapturedImages[i];
+          const filename = `after_${i + 1}_${Date.now()}.jpg`;
+          
+          await savePhotoOffline(
+            offlineId,
+            base64Image,
+            filename,
+            'after',
+            'image/jpeg'
+          );
+        }
+      }
+
+      toast.success(`Inspection saved offline with ID: ${offlineId}. Will sync when online.`);
+      console.log('[OfflineSave] Inspection saved offline:', offlineId);
+      
+    } catch (error) {
+      console.error('[OfflineSave] Failed to save inspection offline:', error);
+      toast.error("Failed to save inspection offline. Please try again.");
+    } finally {
+      setIsSavingOffline(false);
+    }
+  };
+
+  // Handle manual sync
+  const handleManualSync = async () => {
+    if (isOnline && totalOfflineItems > 0) {
+      await startSync();
+      toast.success("Syncing offline data to server...");
+    }
+  };
+
   return (
     <Layout>
       <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-8 max-w-7xl">
@@ -1738,6 +1845,37 @@ export default function SubstationInspectionPage() {
               </Button>
             ) : (
               <div className="flex flex-col sm:flex-row gap-4 w-full sm:w-auto">
+                {/* Offline Status Indicators */}
+                <div className="flex flex-col gap-2 w-full sm:w-auto">
+                  <div className="flex items-center gap-2">
+                    <OfflineBadge showDetails={true} />
+                  </div>
+                  
+                  {isOffline && (
+                    <div className="flex items-center gap-2 text-base text-yellow-600">
+                      <WifiOff className="h-4 w-4 flex-shrink-0" />
+                      <span>You are currently offline. Use "Save Offline" to save your work locally.</span>
+                    </div>
+                  )}
+                  
+                  {offlineInspectionId && (
+                    <div className="flex items-center gap-2 text-base text-blue-600">
+                      <Save className="h-4 w-4 flex-shrink-0" />
+                      <span>Offline ID: {offlineInspectionId}</span>
+                      {lastSavedOffline && (
+                        <span>(Saved: {lastSavedOffline.toLocaleTimeString()})</span>
+                      )}
+                    </div>
+                  )}
+                  
+                  {totalOfflineItems > 0 && (
+                    <div className="flex items-center gap-2 text-base text-orange-600">
+                      <span>📊 {totalOfflineItems} items pending sync</span>
+                    </div>
+                  )}
+                </div>
+                
+                <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
                 <Button 
                   type="button" 
                   variant="outline" 
@@ -1746,18 +1884,78 @@ export default function SubstationInspectionPage() {
                 >
                   Cancel
                 </Button>
+                  
+                  {/* Offline Save Button */}
+                  <Button 
+                    type="button" 
+                    variant="outline" 
+                    onClick={handleOfflineSave}
+                    disabled={isSavingOffline}
+                    className="flex items-center gap-2 w-full sm:w-auto"
+                  >
+                    {isSavingOffline ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        Saving...
+                      </>
+                    ) : (
+                      <>
+                        <Save className="mr-2 h-4 w-4" />
+                        Save Offline
+                      </>
+                    )}
+                  </Button>
+                  
+                  {/* Sync Button */}
+                  {isOnline && totalOfflineItems > 0 && (
+                    <Button 
+                      type="button" 
+                      variant="outline" 
+                      size="sm"
+                      onClick={handleManualSync}
+                      className="flex items-center gap-2 w-full sm:w-auto"
+                    >
+                      <Wifi className="h-4 w-4" />
+                      Sync Now
+                    </Button>
+                  )}
+                  
+                  {/* Submit Button - Disabled when offline */}
                 <Button 
                   type="submit" 
                   size="lg" 
-                  disabled={isSubmitting}
-                  className="w-full sm:w-auto"
+                    disabled={isSubmitting || isOffline}
+                    className={`w-full sm:w-auto ${isOffline ? "opacity-50 cursor-not-allowed" : ""}`}
                 >
                   {isSubmitting ? "Saving..." : "Save Inspection"}
                 </Button>
+                </div>
               </div>
             )}
           </div>
         </form>
+
+        {/* Offline Help Message */}
+        {isOffline && (
+          <div className="mt-4 p-4 bg-blue-50 border border-blue-200 rounded-lg">
+            <div className="flex flex-col sm:flex-row items-start gap-3">
+              <WifiOff className="h-5 w-5 text-blue-600 mt-0.5 flex-shrink-0" />
+              <div className="flex-1 min-w-0">
+                <h4 className="font-medium text-blue-900">Working Offline</h4>
+                <p className="text-sm text-blue-700 mt-1">
+                  You're currently offline. Use the "Save Offline" button to save your work locally. 
+                  Your data will automatically sync when you're back online, or you can manually sync using the "Sync Now" button.
+                </p>
+                
+                {offlineInspectionId && (
+                  <p className="text-base text-blue-600 mt-2 font-medium">
+                    ✅ Your inspection has been saved offline and will sync when connection is restored.
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Camera Dialog */}
         <Dialog open={isCapturing} onOpenChange={(open) => {

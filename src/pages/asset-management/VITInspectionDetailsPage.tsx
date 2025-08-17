@@ -8,85 +8,48 @@ import { ChevronLeft } from "lucide-react";
 import { VITAsset, VITInspectionChecklist } from "@/lib/types";
 import { AssetInfoCard } from "@/components/vit/AssetInfoCard";
 import { InspectionRecord } from "@/components/vit/InspectionRecord";
-import { VITSyncService } from "@/services/VITSyncService";
-import { getVITAsset } from "@/lib/api";
 import { AccessControlWrapper } from '@/components/access-control/AccessControlWrapper';
 
 export default function VITInspectionDetailsPage() {
   const { id: assetId } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { vitAssets, vitInspections, regions, districts, deleteVITInspection } = useData();
-  const vitSyncService = VITSyncService.getInstance();
+  const { vitAssets, vitInspections, regions, districts, deleteVITInspection, isLoadingVITAssets } = useData();
   
   const [asset, setAsset] = useState<VITAsset | null>(null);
   const [inspections, setInspections] = useState<VITInspectionChecklist[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
   
+  // Simple effect to load asset when assetId changes
   useEffect(() => {
-    const loadAsset = async () => {
-      if (assetId) {
-        setLoading(true);
-        try {
-          // First check online assets from local state
-          const foundAsset = vitAssets.find(a => a.id === assetId);
-          if (foundAsset) {
-            setAsset(foundAsset);
-            
-            // Find all inspections for this asset
-            const assetInspections = vitInspections.filter(i => i.vitAssetId === assetId);
-            setInspections(assetInspections);
-            setLoading(false);
-            return;
-          }
-
-          // If not found in local state, try to fetch from API
-          try {
-            const apiAsset = await getVITAsset(assetId);
-            if (apiAsset) {
-              setAsset(apiAsset);
-              
-              // Find all inspections for this asset
-              const assetInspections = vitInspections.filter(i => i.vitAssetId === assetId);
-              setInspections(assetInspections);
-              setLoading(false);
-              return;
-            }
-          } catch (apiError) {
-            console.log('Asset not found via API, checking offline assets...');
-          }
-
-          // If not found via API, check offline assets
-          const offlineAssets = await vitSyncService.getPendingVITAssets();
-          const offlineAsset = offlineAssets.find(a => a.id === assetId);
-          if (offlineAsset) {
-            setAsset(offlineAsset);
-            // Offline assets won't have inspections yet
-            setInspections([]);
-            setLoading(false);
-            return;
-          }
-
-          // If still not found, show error
-          toast.error("Asset not found");
-          navigate("/asset-management/vit-inspection");
-        } catch (error) {
-          console.error("Error loading asset:", error);
-          toast.error("Failed to load asset");
-          navigate("/asset-management/vit-inspection");
+    if (assetId && vitAssets && vitAssets.length > 0) {
+      console.log('[VITInspectionDetailsPage] Looking for asset:', assetId);
+      console.log('[VITInspectionDetailsPage] Available assets:', vitAssets.length);
+      
+      const foundAsset = vitAssets.find(a => a.id === assetId);
+      if (foundAsset) {
+        console.log('[VITInspectionDetailsPage] Found asset:', foundAsset);
+        setAsset(foundAsset);
+        
+        // Find inspections for this asset
+        if (vitInspections && Array.isArray(vitInspections)) {
+          const assetInspections = vitInspections.filter(i => i.vitAssetId === assetId);
+          console.log('[VITInspectionDetailsPage] Found inspections:', assetInspections.length);
+          setInspections(assetInspections);
         }
+      } else {
+        console.log('[VITInspectionDetailsPage] Asset not found:', assetId);
+        toast.error("Asset not found");
+        navigate("/asset-management/vit-inspection");
       }
-    };
-
-    loadAsset();
+    }
   }, [assetId, vitAssets, vitInspections, navigate]);
   
   const getRegionName = (regionId: string) => {
-    const region = regions.find(r => r.id === regionId);
+    const region = (regions || []).find(r => r.id === regionId);
     return region ? region.name : "Unknown";
   };
   
   const getDistrictName = (districtId: string) => {
-    const district = districts.find(d => d.id === districtId);
+    const district = (districts || []).find(d => d.id === districtId);
     return district ? district.name : "Unknown";
   };
   
@@ -103,24 +66,36 @@ export default function VITInspectionDetailsPage() {
     }
   };
   
-  if (loading) {
+  // Show loading only when VIT assets are still loading
+  if (isLoadingVITAssets || !vitAssets || vitAssets.length === 0) {
     return (
       <AccessControlWrapper type="asset">
         <Layout>
           <div className="container py-8">
-            <p>Loading asset data...</p>
+            <div className="text-center">
+              <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary mx-auto mb-4"></div>
+              <p className="text-muted-foreground">
+                {isLoadingVITAssets ? 'Loading VIT data...' : 'Waiting for VIT assets...'}
+              </p>
+            </div>
           </div>
         </Layout>
       </AccessControlWrapper>
     );
   }
   
+  // Show asset not found if we have assets but couldn't find the specific one
   if (!asset) {
     return (
       <AccessControlWrapper type="asset">
         <Layout>
           <div className="container py-8">
-            <p>Asset not found</p>
+            <div className="text-center">
+              <p className="text-lg text-muted-foreground mb-4">Asset not found</p>
+              <Button onClick={() => navigate("/asset-management/vit-inspection")}>
+                Back to VIT Assets
+              </Button>
+            </div>
           </div>
         </Layout>
       </AccessControlWrapper>
@@ -130,54 +105,54 @@ export default function VITInspectionDetailsPage() {
   return (
     <AccessControlWrapper type="asset">
       <Layout>
-      <div className="container py-8">
-        <div className="flex items-center gap-4 mb-6">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => navigate("/asset-management/vit-inspection")}
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </Button>
-          <h1 className="text-3xl font-bold tracking-tight">VIT Asset Details</h1>
-        </div>
-        
-        <div className="space-y-6">
-          <AssetInfoCard
-            asset={asset}
-            getRegionName={getRegionName}
-            getDistrictName={getDistrictName}
-          />
+        <div className="container py-8">
+          <div className="flex items-center gap-4 mb-6">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => navigate("/asset-management/vit-inspection")}
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </Button>
+            <h1 className="text-3xl font-bold tracking-tight">VIT Asset Details</h1>
+          </div>
           
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-2xl font-semibold">Inspection Records</h2>
-              <Button onClick={() => navigate(`/asset-management/vit-inspection-form/${assetId}`)}>
-                Add Inspection
-              </Button>
-            </div>
+          <div className="space-y-6">
+            <AssetInfoCard
+              asset={asset}
+              getRegionName={getRegionName}
+              getDistrictName={getDistrictName}
+            />
             
-            {inspections.length === 0 ? (
-              <p className="text-muted-foreground">No inspection records found</p>
-            ) : (
-              <div className="space-y-4">
-                {inspections.map((inspection) => (
-                  <InspectionRecord
-                    key={inspection.id}
-                    inspection={inspection}
-                    asset={asset}
-                    onEdit={handleEdit}
-                    onDelete={handleDelete}
-                    getRegionName={getRegionName}
-                    getDistrictName={getDistrictName}
-                  />
-                ))}
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-2xl font-semibold">Inspection Records</h2>
+                <Button onClick={() => navigate(`/asset-management/vit-inspection-form/${assetId}`)}>
+                  Add Inspection
+                </Button>
               </div>
-            )}
+              
+              {inspections.length === 0 ? (
+                <p className="text-muted-foreground">No inspection records found</p>
+              ) : (
+                <div className="space-y-4">
+                  {inspections.map((inspection) => (
+                    <InspectionRecord
+                      key={inspection.id}
+                      inspection={inspection}
+                      asset={asset}
+                      onEdit={handleEdit}
+                      onDelete={handleDelete}
+                      getRegionName={getRegionName}
+                      getDistrictName={getDistrictName}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
-      </div>
-    </Layout>
+      </Layout>
     </AccessControlWrapper>
   );
 }

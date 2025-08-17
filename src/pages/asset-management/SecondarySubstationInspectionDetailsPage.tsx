@@ -7,7 +7,7 @@ import { useState } from "react";
 import { PhotoService } from '@/services/PhotoService';
 
 interface Props {
-  inspection: SecondarySubstationInspection;
+  inspection: SecondarySubstationInspection & { isOffline?: boolean; offlineId?: string; syncStatus?: string };
 }
 
 const checklistCategories = [
@@ -32,12 +32,18 @@ export default function SecondarySubstationInspectionDetailsPage({ inspection }:
         >
           ← Back
         </button>
-        <button
-          className="inline-flex items-center px-4 py-2 bg-primary text-white rounded hover:bg-primary/90 transition-colors border"
-          onClick={() => navigate(`/asset-management/secondary-substation-inspection/${inspection.id}`)}
-        >
-          Edit
-        </button>
+        {inspection.isOffline ? (
+          <span className="inline-flex items-center px-4 py-2 bg-warning text-white rounded-md text-sm">
+            Offline Inspection
+          </span>
+        ) : (
+          <button
+            className="inline-flex items-center px-4 py-2 bg-primary text-white rounded hover:bg-primary/90 transition-colors border"
+            onClick={() => navigate(`/asset-management/secondary-substation-inspection/${inspection.id}`)}
+          >
+            Edit
+          </button>
+        )}
       </div>
       <Card className="mb-6">
         <CardHeader>

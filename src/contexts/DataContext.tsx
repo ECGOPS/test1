@@ -57,6 +57,7 @@ export interface DataContextType {
   deleteVITInspection: (id: string) => Promise<void>;
   savedInspections: SubstationInspection[];
   setSavedInspections: React.Dispatch<React.SetStateAction<SubstationInspection[]>>;
+  safeSetSavedInspections: (value: React.SetStateAction<SubstationInspection[]>) => void;
   saveInspection: (inspection: SubstationInspection) => Promise<string>;
   updateSubstationInspection: (id: string, updates: Partial<SubstationInspection>) => Promise<void>;
   deleteInspection: (id: string) => Promise<void>;
@@ -83,6 +84,8 @@ export interface DataContextType {
   clearVITAssetsCache: () => void;
   clearAllCache: () => Promise<void>;
   isLoadingVITAssets: boolean;
+  isLoadingInitialData: boolean;
+  isInitialDataLoaded: boolean;
   refreshVITAssets: () => Promise<void>;
   testCache: () => Promise<{
     indexedDB: { data: VITAsset[]; timestamp: number } | null;
@@ -143,8 +146,45 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   // State for network inspections
   const [networkInspections, setNetworkInspections] = useState<NetworkInspection[]>([]);
 
-  // State for substation inspections
+  // State for substation inspections - ensure it's always an array
   const [savedInspections, setSavedInspections] = useState<SubstationInspection[]>([]);
+  
+  // Force savedInspections to always be an array
+  useEffect(() => {
+    if (!Array.isArray(savedInspections)) {
+      console.warn('[DataContext] savedInspections became non-array, forcing reset to empty array');
+      setSavedInspections([]);
+    }
+  }, [savedInspections]);
+  
+  // Safety function to ensure savedInspections is always an array
+  const safeSetSavedInspections = (value: React.SetStateAction<SubstationInspection[]>) => {
+    if (typeof value === 'function') {
+      setSavedInspections(prev => {
+        const newValue = value(prev);
+        if (!Array.isArray(newValue)) {
+          console.warn('[DataContext] safeSetSavedInspections: function returned non-array, resetting to empty array');
+          return [];
+        }
+        return newValue;
+      });
+    } else {
+      if (!Array.isArray(value)) {
+        console.warn('[DataContext] safeSetSavedInspections: direct value is not an array, resetting to empty array');
+        setSavedInspections([]);
+      } else {
+        setSavedInspections(value);
+      }
+    }
+  };
+  
+  // Force savedInspections to always be an array
+  useEffect(() => {
+    if (!Array.isArray(savedInspections)) {
+      console.warn('[DataContext] savedInspections became non-array, forcing reset to empty array');
+      setSavedInspections([]);
+    }
+  }, [savedInspections]);
 
   // Services
   const inspectionService = SubstationInspectionService.getInstance();
@@ -364,7 +404,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
 
   // Load merged offline inspections
   const loadMergedOfflineInspections = async () => {
+    console.log('[DataContext] loadMergedOfflineInspections: FUNCTION CALLED!');
     try {
+      console.log('[DataContext] loadMergedOfflineInspections: Starting...');
+      
       const params = new URLSearchParams();
       
       // Apply role-based filtering
@@ -376,10 +419,65 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         }
       }
       
-      const inspections = await apiRequest(`/api/substationInspections?${params.toString()}`);
-      setSavedInspections(inspections);
+      const url = `/api/substationInspections?${params.toString()}`;
+      console.log('[DataContext] loadMergedOfflineInspections: Calling API:', url);
+      console.log('[DataContext] loadMergedOfflineInspections: User role:', user?.role);
+      console.log('[DataContext] loadMergedOfflineInspections: User district:', user?.district);
+      console.log('[DataContext] loadMergedOfflineInspections: User region:', user?.region);
+      
+      console.log('[DataContext] loadMergedOfflineInspections: About to make API request...');
+      
+      // Test if backend is reachable first
+      try {
+        const testResponse = await fetch('http://localhost:3001/api/health');
+        console.log('[DataContext] Backend health check:', testResponse.status);
+      } catch (error) {
+        console.error('[DataContext] Backend health check failed:', error);
+      }
+      
+      const response = await apiRequest(url);
+      console.log('[DataContext] loadMergedOfflineInspections: API request completed');
+      console.log('[DataContext] loadMergedOfflineInspections: API response:', {
+        type: typeof response,
+        isArray: Array.isArray(response),
+        hasData: response && typeof response === 'object' && 'data' in response,
+        value: response
+      });
+      
+      // Extract inspections from the response structure
+      let inspections = [];
+      if (response && typeof response === 'object' && 'data' in response && Array.isArray(response.data)) {
+        inspections = response.data;
+        console.log('[DataContext] loadMergedOfflineInspections: Extracted inspections from response.data:', inspections.length);
+      } else if (Array.isArray(response)) {
+        // Fallback: if response is directly an array
+        inspections = response;
+        console.log('[DataContext] loadMergedOfflineInspections: Response is directly an array:', inspections.length);
+      } else {
+        console.warn('[DataContext] loadMergedOfflineInspections: Unexpected response format:', response);
+        inspections = [];
+      }
+      
+      // Add safety check to ensure inspections is an array
+      if (Array.isArray(inspections)) {
+        console.log('[DataContext] loadMergedOfflineInspections: Loaded substation inspections:', inspections.length);
+        safeSetSavedInspections(inspections);
+        console.log('[DataContext] loadMergedOfflineInspections: SUCCESS - savedInspections updated');
+      } else {
+        console.warn('[DataContext] loadMergedOfflineInspections: Failed to extract inspections array, setting to empty array');
+        safeSetSavedInspections([]);
+        console.log('[DataContext] loadMergedOfflineInspections: Set to empty array as fallback');
+      }
     } catch (error) {
-      console.error('Error loading substation inspections:', error);
+      console.error('[DataContext] loadMergedOfflineInspections: Error loading substation inspections:', error);
+      console.error('[DataContext] loadMergedOfflineInspections: Error details:', {
+        message: error.message,
+        stack: error.stack,
+        name: error.name
+      });
+      // Set to empty array on error to prevent crashes
+      safeSetSavedInspections([]);
+      console.log('[DataContext] loadMergedOfflineInspections: Set to empty array due to error');
     }
   };
 
@@ -775,6 +873,11 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         
         // Load essential data in parallel with timeouts
         console.log('[DataContext] Loading essential data in parallel...');
+         
+         // Ensure savedInspections is initialized as empty array first
+         console.log('[DataContext] Initializing savedInspections as empty array...');
+         safeSetSavedInspections([]);
+         
         const essentialDataPromises = [
           initializeLoadMonitoring().catch(error => {
             console.error('[DataContext] Load monitoring failed:', error);
@@ -784,10 +887,17 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
             console.error('[DataContext] Network inspections failed:', error);
             return null;
           }),
-          loadMergedOfflineInspections().catch(error => {
+                       (async () => {
+              console.log('[DataContext] About to call loadMergedOfflineInspections...');
+              try {
+                const result = await loadMergedOfflineInspections();
+                console.log('[DataContext] loadMergedOfflineInspections completed successfully');
+                return result;
+              } catch (error) {
             console.error('[DataContext] Merged offline inspections failed:', error);
             return null;
-          }),
+              }
+            })(),
           loadOP5Faults().catch(error => {
             console.error('[DataContext] OP5 faults failed:', error);
             return null;
@@ -843,6 +953,29 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
 
     loadInitialData();
   }, [user?.id, loading]); // Only depend on user ID and loading state
+
+  // Listen for offline sync completion to refresh inspections data
+  useEffect(() => {
+    const handleOfflineSyncCompleted = async (event: CustomEvent) => {
+      console.log('[DataContext] Offline sync completed, refreshing inspections data...', event.detail);
+      
+      try {
+        // Refresh inspections data to include newly synced inspections
+        await loadMergedOfflineInspections();
+        console.log('[DataContext] Inspections data refreshed after offline sync');
+      } catch (error) {
+        console.error('[DataContext] Failed to refresh inspections after offline sync:', error);
+      }
+    };
+
+    // Add event listener for offline sync completion
+    window.addEventListener('offlineSyncCompleted', handleOfflineSyncCompleted as EventListener);
+
+    // Cleanup event listener
+    return () => {
+      window.removeEventListener('offlineSyncCompleted', handleOfflineSyncCompleted as EventListener);
+    };
+  }, []); // No dependencies needed for this effect
 
   // API-based operations
   const addOP5Fault = async (fault: Omit<OP5Fault, "id">) => {
@@ -1199,7 +1332,14 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         method: 'POST',
         body: JSON.stringify(inspection),
       });
-      setSavedInspections(prev => [...prev, result]);
+      safeSetSavedInspections(prev => {
+        // Add safety check to ensure prev is an array
+        if (!Array.isArray(prev)) {
+          console.warn('[DataContext] saveInspection: prev is not an array, resetting to empty array');
+          return [result];
+        }
+        return [...prev, result];
+      });
       return result.id;
     } catch (error) {
       console.error('Error saving inspection:', error);
@@ -1213,7 +1353,14 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         method: 'PUT',
         body: JSON.stringify(updates),
       });
-      setSavedInspections(prev => prev.map(inspection => inspection.id === id ? { ...inspection, ...updates } : inspection));
+      safeSetSavedInspections(prev => {
+        // Add safety check to ensure prev is an array
+        if (!Array.isArray(prev)) {
+          console.warn('[DataContext] updateSubstationInspection: prev is not an array, resetting to empty array');
+          return [];
+        }
+        return prev.map(inspection => inspection.id === id ? { ...inspection, ...updates } : inspection);
+      });
     } catch (error) {
       console.error('Error updating substation inspection:', error);
       throw error;
@@ -1222,14 +1369,21 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
 
   const deleteInspection = async (id: string) => {
     try {
-      const result = await apiRequest(`/api/substationInspections/${id}`, {
+      const result = await apiRequest(`/api/substations/${id}`, {
         method: 'DELETE',
       });
       // Handle null response from DELETE operations
       if (result === null) {
         console.log('[DataContext] Substation inspection deleted successfully');
       }
-      setSavedInspections(prev => prev.filter(inspection => inspection.id !== id));
+      safeSetSavedInspections(prev => {
+        // Add safety check to ensure prev is an array
+        if (!Array.isArray(prev)) {
+          console.warn('[DataContext] deleteInspection: prev is not an array, resetting to empty array');
+          return [];
+        }
+        return prev.filter(inspection => inspection.id !== id);
+      });
     } catch (error) {
       console.error('Error deleting substation inspection:', error);
       throw error;
@@ -1237,7 +1391,58 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   };
 
   const getSavedInspection = (id: string): SubstationInspection | undefined => {
-    return savedInspections.find(inspection => inspection.id === id);
+    try {
+      // Add safety check to ensure savedInspections is an array
+      if (!Array.isArray(savedInspections)) {
+        console.warn('[DataContext] getSavedInspection: savedInspections is not an array:', savedInspections, 'type:', typeof savedInspections);
+        if (savedInspections && typeof savedInspections === 'object') {
+          const obj = savedInspections as any;
+          console.warn('[DataContext] getSavedInspection: savedInspections constructor:', obj.constructor?.name);
+          console.warn('[DataContext] getSavedInspection: savedInspections keys:', Object.keys(obj));
+        }
+        
+        // Try to reset savedInspections to an empty array if it's corrupted
+        console.warn('[DataContext] getSavedInspection: Attempting to reset savedInspections to empty array');
+        safeSetSavedInspections([]);
+        return undefined;
+      }
+      
+      // Additional safety check for empty array
+      if (savedInspections.length === 0) {
+        console.log('[DataContext] getSavedInspection: savedInspections is empty array');
+        return undefined;
+      }
+      
+      console.log('[DataContext] getSavedInspection: Searching for inspection with ID:', id, 'in', savedInspections.length, 'inspections');
+      
+      // Final safety check before calling find
+      if (typeof savedInspections.find !== 'function') {
+        console.error('[DataContext] getSavedInspection: CRITICAL - savedInspections.find is not a function!');
+        console.error('[DataContext] getSavedInspection: savedInspections:', savedInspections);
+        console.error('[DataContext] getSavedInspection: Type:', typeof savedInspections);
+        console.error('[DataContext] getSavedInspection: Constructor:', savedInspections?.constructor?.name);
+        
+        // Force reset to empty array
+        safeSetSavedInspections([]);
+        return undefined;
+      }
+      
+      const found = savedInspections.find(inspection => inspection.id === id);
+      console.log('[DataContext] getSavedInspection: Found inspection:', found ? 'yes' : 'no');
+      return found;
+    } catch (error) {
+      console.error('[DataContext] getSavedInspection: Unexpected error:', error);
+      console.error('[DataContext] getSavedInspection: savedInspections state:', savedInspections);
+      
+      // Emergency reset
+      try {
+        safeSetSavedInspections([]);
+      } catch (resetError) {
+        console.error('[DataContext] getSavedInspection: Failed to reset savedInspections:', resetError);
+      }
+      
+      return undefined;
+    }
   };
 
   const updateDistrict = async (id: string, updates: Partial<District>) => {
@@ -1462,6 +1667,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     deleteVITInspection,
     savedInspections,
     setSavedInspections,
+    safeSetSavedInspections,
     saveInspection,
     updateSubstationInspection,
     deleteInspection,
@@ -1488,6 +1694,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     clearVITAssetsCache,
     clearAllCache,
     isLoadingVITAssets,
+    isLoadingInitialData,
+    isInitialDataLoaded,
     refreshVITAssets,
     testCache,
     apiRequest,
@@ -1497,6 +1705,25 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     setIsContextReady(true);
   }, []);
+
+  // Monitor savedInspections state for debugging
+  useEffect(() => {
+    console.log('[DataContext] savedInspections state changed:', {
+      isArray: Array.isArray(savedInspections),
+      type: typeof savedInspections,
+      length: Array.isArray(savedInspections) ? savedInspections.length : 'N/A',
+      value: savedInspections,
+      stack: new Error().stack?.split('\n').slice(1, 4).join('\n') // Get call stack
+    });
+    
+    // Additional safety check - if somehow savedInspections becomes non-array, reset it
+    if (!Array.isArray(savedInspections) && savedInspections !== undefined) {
+      console.error('[DataContext] CRITICAL: savedInspections became non-array, resetting to empty array');
+      console.error('[DataContext] Current value:', savedInspections);
+      console.error('[DataContext] Type:', typeof savedInspections);
+      setSavedInspections([]);
+    }
+  }, [savedInspections]);
 
   return (
     <DataContext.Provider value={value}>

@@ -25,30 +25,159 @@ router.get('/', requireRole(['system_admin', 'global_engineer', 'regional_engine
     
     let queryStr = 'SELECT * FROM c';
     const filters = [];
+    
+    // Apply role-based filtering
+    if (req.userRole && req.userRole !== "system_admin" && req.userRole !== "global_engineer") {
+      if (req.userRole === "district_engineer" || req.userRole === "technician" || req.userRole === "district_manager") {
+        if (req.user && req.user.district) {
+          filters.push(`c.district = "${req.user.district}"`);
+          console.log('[SubstationInspections] Added district filter:', req.user.district);
+        }
+      } else if (req.userRole === "regional_engineer" || req.userRole === "regional_general_manager" || req.userRole === "project_engineer") {
+        if (req.user && req.user.region) {
+          filters.push(`c.region = "${req.user.region}"`);
+          console.log('[SubstationInspections] Added region filter:', req.user.region);
+        }
+      }
+    }
+    
+    // Add additional filters from query parameters
     for (const key in req.query) {
       if (["sort", "order", "limit", "offset", "countOnly"].includes(key)) continue;
-      filters.push(`c.${key} = "${req.query[key]}"`);
+      
+      if (key === 'date') {
+        // Handle date filtering
+        filters.push(`c.date = "${req.query[key]}"`);
+      } else if (key === 'month') {
+        // Handle month filtering
+        filters.push(`c.date LIKE "${req.query[key]}%"`);
+      } else if (key === 'search') {
+        // Handle search filtering across multiple fields
+        filters.push(`(c.substationNo LIKE "%${req.query[key]}%" OR c.region LIKE "%${req.query[key]}%" OR c.district LIKE "%${req.query[key]}%")`);
+      } else {
+        // Handle other filters
+        filters.push(`c.${key} = "${req.query[key]}"`);
+      }
     }
-    if (filters.length) queryStr += ' WHERE ' + filters.join(' AND ');
+    
+    if (filters.length) {
+      queryStr += ' WHERE ' + filters.join(' AND ');
+      console.log('[SubstationInspections] Applied filters:', filters);
+    }
+    
+    // Add sorting
     if (req.query.sort) {
       queryStr += ` ORDER BY c.${req.query.sort} ${req.query.order === 'desc' ? 'DESC' : 'ASC'}`;
+    } else {
+      queryStr += ' ORDER BY c.createdAt DESC';
     }
-              const limit = parseInt(req.query.limit) || 20; // Reduced default limit for faster loading
+    
+    // Extract pagination parameters
+    const limit = parseInt(req.query.limit) || 20;
     const offset = parseInt(req.query.offset) || 0;
-    queryStr += ` OFFSET ${offset} LIMIT ${limit}`;
-    if (req.query.countOnly === 'true') {
+    const countOnly = req.query.countOnly === 'true';
+    
+    // Count-only shortcut for better performance
+    if (countOnly) {
       const countQuery = queryStr.replace(/SELECT \* FROM c/, 'SELECT VALUE COUNT(1) FROM c');
       console.log('[SubstationInspections] Count query:', countQuery);
       const { resources: countResources } = await container.items.query(countQuery).fetchAll();
-      return res.json({ count: countResources[0] });
+      const totalCount = countResources[0] ?? 0;
+      
+      console.log('[SubstationInspections] Count query result:', totalCount);
+      return res.json({ total: totalCount });
     }
-    console.log('[SubstationInspections] Executing query:', queryStr);
-    const { resources } = await container.items.query(queryStr).fetchAll();
-    console.log('[SubstationInspections] Query result:', resources.length, 'inspections');
-    res.json(resources);
+    
+    // Add pagination to main query
+    queryStr += ` OFFSET ${offset} LIMIT ${limit}`;
+    
+    // Execute paginated query
+    console.log('[SubstationInspections] Final query:', queryStr);
+    const startTime = Date.now();
+    let resources = [];
+    let executionTime = 0;
+    
+    try {
+      const result = await container.items.query(queryStr).fetchAll();
+      resources = result.resources;
+      executionTime = Date.now() - startTime;
+      console.log('[SubstationInspections] Query executed successfully in', executionTime, 'ms');
+    } catch (queryError) {
+      console.error('[SubstationInspections] Query execution error:', queryError);
+      return res.status(500).json({
+        error: 'Database query failed',
+        details: queryError.message,
+        code: queryError.code,
+        query: queryStr
+      });
+    }
+    
+    // Get total count without pagination for accurate pagination info
+    let totalCount = 0;
+    try {
+      // Build count query with same filters but without pagination
+      let countQuery = 'SELECT VALUE COUNT(1) FROM c';
+      
+      // Add the same filters that were applied to the main query
+      if (filters.length > 0) {
+        countQuery += ' WHERE ' + filters.join(' AND ');
+      }
+      
+      console.log('[SubstationInspections] Count query:', countQuery);
+      const { resources: countResources } = await container.items.query(countQuery).fetchAll();
+      totalCount = countResources[0] ?? 0;
+      console.log('[SubstationInspections] Count query result:', totalCount);
+    } catch (countError) {
+      console.error('[SubstationInspections] Count query error:', countError);
+      // Don't fail the request, just use the current page count
+      totalCount = resources.length;
+    }
+    
+    // Enhanced logging with performance metrics
+    console.log('[SubstationInspections] Query result:', {
+      count: resources.length,
+      total: totalCount,
+      executionTime: `${executionTime}ms`,
+      pagination: {
+        page: Math.floor(offset / limit) + 1,
+        pageSize: limit,
+        totalPages: Math.ceil(totalCount / limit),
+        offset,
+        limit
+      },
+      sample: resources.slice(0, 2).map(item => ({
+        id: item.id,
+        region: item.region,
+        district: item.district,
+        substationNo: item.substationNo,
+        status: item.status
+      }))
+    });
+    
+    // Structured response with pagination metadata
+    res.json({
+      data: resources,
+      total: totalCount,
+      page: Math.floor(offset / limit) + 1,
+      pageSize: limit,
+      totalPages: Math.ceil(totalCount / limit),
+      hasNextPage: (Math.floor(offset / limit) + 1) < Math.ceil(totalCount / limit),
+      hasPreviousPage: offset > 0
+    });
+    
   } catch (err) {
     console.error('Error in substation inspections route:', err);
-    res.status(500).json({ error: err.message });
+    console.error('Error details:', {
+      message: err.message,
+      stack: err.stack,
+      code: err.code,
+      statusCode: err.statusCode
+    });
+    res.status(500).json({
+      error: err.message,
+      details: err.stack,
+      code: err.code
+    });
   }
 });
 

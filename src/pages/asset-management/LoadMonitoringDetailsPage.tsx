@@ -12,6 +12,7 @@ import { formatDate } from "@/utils/calculations"; // Import formatDate
 import { ArrowLeft } from "lucide-react"; // For back button
 import { format } from 'date-fns';
 import { Badge } from "@/components/ui/badge";
+import { offlineStorageCompat } from "@/utils/offlineStorage";
 
 // Helper function to format time
 const formatTime = (timeStr?: string) => {
@@ -91,7 +92,7 @@ export default function LoadMonitoringDetailsPage() {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
 
-  const [record, setRecord] = useState<LoadMonitoringData | null>(null);
+  const [record, setRecord] = useState<(LoadMonitoringData & { isOffline?: boolean; offlineId?: string; syncStatus?: string }) | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [formattedPercentageLoad, setFormattedPercentageLoad] = useState<string>("0.00");
   const [warningLevels, setWarningLevels] = useState<{
@@ -129,15 +130,37 @@ export default function LoadMonitoringDetailsPage() {
         
         if (!isMounted) return;
         
-        if (!fetchedRecord) {
-          toast.error("Load monitoring record not found.");
-          navigate("/asset-management/load-monitoring");
-          return;
+        if (fetchedRecord) {
+          setRecord(fetchedRecord);
+          setFormattedPercentageLoad(fetchedRecord.percentageLoad?.toFixed(2) ?? "0.00");
+          setWarningLevels(calculateWarningLevels(fetchedRecord));
+        } else {
+          // If not found in main store, check offline storage
+          try {
+            const storedData = await offlineStorageCompat.getStoredLoadMonitoringForViewing();
+            const offlineRecord = storedData.find(offline => offline.id === id);
+            
+            if (offlineRecord) {
+              const formattedRecord = {
+                ...offlineRecord,
+                isOffline: true,
+                offlineId: offlineRecord.id,
+                syncStatus: 'pending'
+              } as LoadMonitoringData & { isOffline: boolean; offlineId: string; syncStatus: string };
+              
+              setRecord(formattedRecord);
+              setFormattedPercentageLoad(formattedRecord.percentageLoad?.toFixed(2) ?? "0.00");
+              setWarningLevels(calculateWarningLevels(formattedRecord));
+            } else {
+              toast.error("Load monitoring record not found.");
+              navigate("/asset-management/load-monitoring");
+            }
+          } catch (offlineError) {
+            console.error("Error checking offline storage:", offlineError);
+            toast.error("Load monitoring record not found.");
+            navigate("/asset-management/load-monitoring");
+          }
         }
-
-        setRecord(fetchedRecord);
-        setFormattedPercentageLoad(fetchedRecord.percentageLoad?.toFixed(2) ?? "0.00");
-        setWarningLevels(calculateWarningLevels(fetchedRecord));
       } catch (error) {
         console.error("Error fetching load monitoring record:", error);
         if (isMounted) {
@@ -157,6 +180,21 @@ export default function LoadMonitoringDetailsPage() {
       isMounted = false;
     };
   }, [id, getLoadMonitoringRecord, navigate]);
+
+  // Listen for offline sync completion to handle ID mapping
+  useEffect(() => {
+    const handleOfflineSyncCompleted = (event: CustomEvent) => {
+      console.log('[LoadMonitoringDetailsPage] Offline sync completed:', event.detail);
+      // Refresh the page to show updated data
+      window.location.reload();
+    };
+
+    window.addEventListener('offlineSyncCompleted', handleOfflineSyncCompleted as EventListener);
+    
+    return () => {
+      window.removeEventListener('offlineSyncCompleted', handleOfflineSyncCompleted as EventListener);
+    };
+  }, []);
 
   if (isLoading) {
     return (
@@ -240,7 +278,15 @@ export default function LoadMonitoringDetailsPage() {
              <ArrowLeft className="h-4 w-4" />
            </Button>
            <h1 className="text-2xl font-bold tracking-tight">Load Monitoring Record Details</h1>
-           <div className="w-10"></div> {/* Spacer */}
+           {record.isOffline ? (
+             <span className="inline-flex items-center px-4 py-2 bg-warning text-white rounded-md text-sm">
+               Offline Record
+             </span>
+           ) : (
+             <Button onClick={() => navigate(`/asset-management/load-monitoring/edit/${record.id}`)}>
+               Edit
+             </Button>
+           )}
         </div>
 
         <div className="grid gap-4 sm:gap-6">

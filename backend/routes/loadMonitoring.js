@@ -75,18 +75,36 @@ router.get('/', requireRole(['system_admin', 'global_engineer', 'regional_engine
 
     // Add additional filters from query parameters
     if (req.query.region && req.query.region !== 'all') {
+      console.log('[LoadMonitoring] Processing region filter:', {
+        receivedValue: req.query.region,
+        filterType: 'region',
+        filterCondition: `c.region = "${req.query.region}"`
+      });
       filters.push(`c.region = "${req.query.region}"`);
       console.log('[LoadMonitoring] Added region filter from query:', req.query.region);
+      console.log('[LoadMonitoring] Region filter condition added:', filters[filters.length - 1]);
     }
     
     if (req.query.district && req.query.district !== 'all') {
+      console.log('[LoadMonitoring] Processing district filter:', {
+        receivedValue: req.query.district,
+        filterType: 'district',
+        filterCondition: `c.district = "${req.query.district}"`
+      });
       filters.push(`c.district = "${req.query.district}"`);
       console.log('[LoadMonitoring] Added district filter from query:', req.query.district);
+      console.log('[LoadMonitoring] District filter condition added:', filters[filters.length - 1]);
     }
     
     if (req.query.feederName && req.query.feederName !== 'all') {
+      console.log('[LoadMonitoring] Processing feeder filter:', {
+        receivedValue: req.query.feederName,
+        filterType: 'feederName',
+        filterCondition: `c.feederName = "${req.query.feederName}"`
+      });
       filters.push(`c.feederName = "${req.query.feederName}"`);
       console.log('[LoadMonitoring] Added feeder filter from query:', req.query.feederName);
+      console.log('[LoadMonitoring] Feeder filter condition added:', filters[filters.length - 1]);
     }
     
     if (req.query.date) {
@@ -95,49 +113,126 @@ router.get('/', requireRole(['system_admin', 'global_engineer', 'regional_engine
       const timestamp = Math.floor(dateObj.getTime() / 1000);
       const nextDayTimestamp = timestamp + 86400; // Add 24 hours
       
-      filters.push(`(c.date = "${req.query.date}" OR (c.createdAt._seconds >= ${timestamp} AND c.createdAt._seconds < ${nextDayTimestamp}))`);
+      const dateFilterCondition = `(c.date = "${req.query.date}" OR (c.createdAt._seconds >= ${timestamp} AND c.createdAt._seconds < ${nextDayTimestamp}))`;
+      console.log('[LoadMonitoring] Processing date filter:', {
+        receivedValue: req.query.date,
+        filterType: 'date',
+        dateObj: dateObj.toISOString(),
+        timestamp: timestamp,
+        nextDayTimestamp: nextDayTimestamp,
+        filterCondition: dateFilterCondition
+      });
+      
+      filters.push(dateFilterCondition);
       console.log('[LoadMonitoring] Added date filter from query:', req.query.date, 'timestamp range:', timestamp, 'to', nextDayTimestamp);
+      console.log('[LoadMonitoring] Date filter condition added:', filters[filters.length - 1]);
     }
     
     if (req.query.month) {
+      console.log('[LoadMonitoring] Processing month filter:', {
+        receivedValue: req.query.month,
+        filterType: 'month',
+        filterCondition: `c.date LIKE "${req.query.month}%"`
+      });
       filters.push(`c.date LIKE "${req.query.month}%"`);
       console.log('[LoadMonitoring] Added month filter from query:', req.query.month);
+      console.log('[LoadMonitoring] Month filter condition added:', filters[filters.length - 1]);
     }
 
     if (req.query.status && req.query.status !== 'all') {
+      console.log('[LoadMonitoring] Processing status filter:', {
+        receivedValue: req.query.status,
+        filterType: 'status',
+        filterCondition: `c.status = "${req.query.status}"`
+      });
       filters.push(`c.status = "${req.query.status}"`);
       console.log('[LoadMonitoring] Added status filter from query:', req.query.status);
+      console.log('[LoadMonitoring] Status filter condition added:', filters[filters.length - 1]);
     }
 
     // Handle loadStatus parameter (for percentage load filtering)
     if (req.query.loadStatus && req.query.loadStatus !== 'all') {
+      console.log('[LoadMonitoring] Processing loadStatus filter:', {
+        receivedValue: req.query.loadStatus,
+        isOverload: req.query.loadStatus === 'OVERLOAD',
+        isActionRequired: req.query.loadStatus === 'Action Required',
+        isOkay: req.query.loadStatus === 'OKAY'
+      });
+      
       if (req.query.loadStatus === 'OVERLOAD') {
         filters.push('c.percentageLoad >= 100');
+        console.log('[LoadMonitoring] Added OVERLOAD filter: c.percentageLoad >= 100');
       } else if (req.query.loadStatus === 'Action Required') {
         filters.push('c.percentageLoad >= 70 AND c.percentageLoad < 100');
+        console.log('[LoadMonitoring] Added Action Required filter: c.percentageLoad >= 70 AND c.percentageLoad < 100');
       } else if (req.query.loadStatus === 'OKAY') {
         filters.push('c.percentageLoad < 70');
+        console.log('[LoadMonitoring] Added OKAY filter: c.percentageLoad < 70');
       }
       console.log('[LoadMonitoring] Added loadStatus filter from query:', req.query.loadStatus);
+      console.log('[LoadMonitoring] Filter condition added:', filters[filters.length - 1]);
     }
 
     // Handle search parameter (search across multiple fields)
     if (req.query.search && req.query.search.trim() !== '') {
       const searchTerm = req.query.search.trim().toLowerCase();
-      filters.push(`(
+      const searchFilterCondition = `(
         CONTAINS(LOWER(c.substationName), "${searchTerm}") OR 
         CONTAINS(LOWER(c.substationNumber), "${searchTerm}") OR 
         CONTAINS(LOWER(c.region), "${searchTerm}") OR 
         CONTAINS(LOWER(c.district), "${searchTerm}") OR 
         CONTAINS(LOWER(c.location), "${searchTerm}")
-      )`);
+      )`;
+      
+      console.log('[LoadMonitoring] Processing search filter:', {
+        receivedValue: req.query.search,
+        filterType: 'search',
+        searchTerm: searchTerm,
+        filterCondition: searchFilterCondition
+      });
+      
+      filters.push(searchFilterCondition);
       console.log('[LoadMonitoring] Added search filter from query:', searchTerm);
+      console.log('[LoadMonitoring] Search filter condition added:', filters[filters.length - 1]);
     }
 
     // Add filters to query
     if (filters.length > 0) {
       queryStr += ' WHERE ' + filters.join(' AND ');
       console.log('[LoadMonitoring] Applied filters:', filters);
+      console.log('[LoadMonitoring] Final WHERE clause:', filters.join(' AND '));
+      
+      // Summary of all applied filters
+      console.log('[LoadMonitoring] Filter summary:', {
+        totalFilters: filters.length,
+        filterTypes: filters.map((filter, index) => {
+          if (filter.includes('percentageLoad >= 100')) return 'OVERLOAD';
+          if (filter.includes('percentageLoad >= 70')) return 'Action Required';
+          if (filter.includes('percentageLoad < 70')) return 'OKAY';
+          if (filter.includes('c.region =')) return 'region';
+          if (filter.includes('c.district =')) return 'district';
+          if (filter.includes('c.feederName =')) return 'feederName';
+          if (filter.includes('c.date =') || filter.includes('createdAt._seconds')) return 'date';
+          if (filter.includes('c.date LIKE')) return 'month';
+          if (filter.includes('c.status =')) return 'status';
+          if (filter.includes('CONTAINS(LOWER(')) return 'search';
+          return `filter_${index}`;
+        }),
+        finalQuery: queryStr
+      });
+      
+      // Test the filter logic with a simple query to verify it works
+      if (req.query.loadStatus === 'OVERLOAD') {
+        try {
+          const testQuery = 'SELECT c.id, c.percentageLoad, c.substationName FROM c WHERE c.percentageLoad >= 100 LIMIT 3';
+          console.log('[LoadMonitoring] Testing OVERLOAD filter with query:', testQuery);
+          const { resources: testData } = await container.items.query(testQuery).fetchAll();
+          console.log('[LoadMonitoring] OVERLOAD test query result:', testData.length, 'records found');
+          console.log('[LoadMonitoring] OVERLOAD test records:', testData);
+        } catch (error) {
+          console.error('[LoadMonitoring] Error testing OVERLOAD filter:', error);
+        }
+      }
     } else {
       console.log('[LoadMonitoring] No filters applied');
     }
@@ -150,9 +245,29 @@ router.get('/', requireRole(['system_admin', 'global_engineer', 'regional_engine
     }
 
     // Extract pagination parameters
-    const limit = parseInt(req.query.limit) || 20;
+    const limit = parseInt(req.query.limit) || 100; // Increased default from 20 to 100
     const offset = parseInt(req.query.offset) || 0;
     const countOnly = req.query.countOnly === 'true';
+    
+    // Validate and cap limit to prevent performance issues
+    const maxLimit = 10000; // Maximum limit to prevent excessive memory usage
+    const finalLimit = Math.min(limit, maxLimit);
+    
+    // Performance warning for large queries
+    if (limit > 1000) {
+      console.warn('[LoadMonitoring] Large query requested:', {
+        requestedLimit: limit,
+        finalLimit,
+        warning: 'Large queries may impact performance'
+      });
+    }
+    
+    console.log('[LoadMonitoring] Pagination params:', {
+      requestedLimit: limit,
+      finalLimit,
+      offset,
+      countOnly
+    });
 
     // Count-only shortcut for better performance
     if (countOnly) {
@@ -165,17 +280,89 @@ router.get('/', requireRole(['system_admin', 'global_engineer', 'regional_engine
     }
 
     // Add pagination to main query
-    queryStr += ` OFFSET ${offset} LIMIT ${limit}`;
+    queryStr += ` OFFSET ${offset} LIMIT ${finalLimit}`;
 
     // Execute paginated query
     console.log('[LoadMonitoring] Final query:', queryStr);
+    console.log('[LoadMonitoring] Query breakdown:', {
+      baseQuery: 'SELECT c.id, c.region, c.district, c.regionId, c.districtId, c.feederName, c.voltageLevel, c.date, c.time, c.substationName, c.substationNumber, c.location, c.rating, c.peakLoadStatus, c.percentageLoad, c.ratedLoad, c.redPhaseBulkLoad, c.yellowPhaseBulkLoad, c.bluePhaseBulkLoad, c.averageCurrent, c.tenPercentFullLoadNeutral, c.calculatedNeutral, c.feederLegs, c.status, c.notes, c.createdAt, c.updatedAt, c.createdBy, c.updatedBy FROM c',
+      whereClause: filters.length > 0 ? filters.join(' AND ') : 'none',
+      orderBy: req.query.sort ? `c.${req.query.sort} ${req.query.order === 'desc' ? 'DESC' : 'ASC'}` : 'c.createdAt DESC',
+      pagination: `OFFSET ${offset} LIMIT ${finalLimit}`,
+      totalFilters: filters.length
+    });
+    
+    // Debug: Check what data exists in the database
+    try {
+        const sampleQuery = 'SELECT c.id, c.percentageLoad, c.substationName FROM c LIMIT 5';
+        const { resources: sampleData } = await container.items.query(sampleQuery).fetchAll();
+        console.log('[LoadMonitoring] Sample data from database:', sampleData.map(item => ({
+          id: item.id,
+          percentageLoad: item.percentageLoad,
+          substationName: item.substationName,
+          percentageLoadType: typeof item.percentageLoad,
+          percentageLoadValue: item.percentageLoad,
+          isOverload: typeof item.percentageLoad === 'number' ? item.percentageLoad >= 100 : 'N/A'
+        })));
+        
+        // Also check for any records that might match our filter
+        if (req.query.loadStatus === 'OVERLOAD') {
+          const overloadQuery = 'SELECT c.id, c.percentageLoad, c.substationName FROM c WHERE c.percentageLoad >= 100 LIMIT 3';
+          const { resources: overloadData } = await container.items.query(overloadQuery).fetchAll();
+          console.log('[LoadMonitoring] OVERLOAD filter test query result:', overloadData.length, 'records found');
+          console.log('[LoadMonitoring] OVERLOAD records:', overloadData);
+        }
+        
+        // Check total records in database
+        const totalQuery = 'SELECT VALUE COUNT(1) FROM c';
+        const { resources: totalData } = await container.items.query(totalQuery).fetchAll();
+        console.log('[LoadMonitoring] Total records in database:', totalData[0] || 0);
+        
+        // Check if percentageLoad field exists and has values
+        const percentageQuery = 'SELECT c.id, c.percentageLoad FROM c WHERE c.percentageLoad != null AND c.percentageLoad != undefined LIMIT 3';
+        const { resources: percentageData } = await container.items.query(percentageQuery).fetchAll();
+        console.log('[LoadMonitoring] Records with percentageLoad field:', percentageData.length);
+        console.log('[LoadMonitoring] percentageLoad values:', percentageData);
+        
+        // Check what fields are available in the first record
+        if (sampleData.length > 0) {
+          const firstRecord = sampleData[0];
+          console.log('[LoadMonitoring] First record fields:', Object.keys(firstRecord));
+          console.log('[LoadMonitoring] First record sample:', {
+            id: firstRecord.id,
+            percentageLoad: firstRecord.percentageLoad,
+            percentage_load: firstRecord.percentage_load,
+            loadPercentage: firstRecord.loadPercentage,
+            load_percentage: firstRecord.load_percentage
+          });
+        }
+        
+      } catch (error) {
+        console.error('[LoadMonitoring] Error getting sample data:', error);
+      }
+    
     const startTime = Date.now();
     let resources = [];
     let executionTime = 0;
     
     try {
-      const result = await container.items.query(queryStr).fetchAll();
-      resources = result.resources;
+      // For very large queries, use streaming approach
+      if (finalLimit > 5000) {
+        console.log('[LoadMonitoring] Large query detected, using streaming approach');
+        const queryIterator = container.items.query(queryStr);
+        const results = [];
+        
+        for await (const item of queryIterator) {
+          results.push(item);
+          if (results.length >= finalLimit) break;
+        }
+        resources = results;
+      } else {
+        // Standard approach for smaller queries
+        const result = await container.items.query(queryStr).fetchAll();
+        resources = result.resources;
+      }
+      
       executionTime = Date.now() - startTime;
       console.log('[LoadMonitoring] Query executed successfully in', executionTime, 'ms');
     } catch (queryError) {
@@ -215,11 +402,11 @@ router.get('/', requireRole(['system_admin', 'global_engineer', 'regional_engine
       total: totalCount,
       executionTime: `${executionTime}ms`,
       pagination: {
-        page: Math.floor(offset / limit) + 1,
-        pageSize: limit,
-        totalPages: Math.ceil(totalCount / limit),
+        page: Math.floor(offset / finalLimit) + 1,
+        pageSize: finalLimit,
+        totalPages: Math.ceil(totalCount / finalLimit),
         offset,
-        limit
+        finalLimit
       },
       sample: resources.slice(0, 2).map(item => ({
         id: item.id,
@@ -235,10 +422,10 @@ router.get('/', requireRole(['system_admin', 'global_engineer', 'regional_engine
     res.json({
       data: resources,
       total: totalCount,
-      page: Math.floor(offset / limit) + 1,
-      pageSize: limit,
-      totalPages: Math.ceil(totalCount / limit),
-      hasNextPage: (Math.floor(offset / limit) + 1) < Math.ceil(totalCount / limit),
+      page: Math.floor(offset / finalLimit) + 1,
+      pageSize: finalLimit,
+      totalPages: Math.ceil(totalCount / finalLimit),
+      hasNextPage: (Math.floor(offset / finalLimit) + 1) < Math.ceil(totalCount / finalLimit),
       hasPreviousPage: offset > 0
     });
 

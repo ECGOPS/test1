@@ -47,6 +47,10 @@ interface OfflineContextType {
   // Feeder data management
   preloadFeederData: () => Promise<void>;
   getCachedFeederData: (regionId: string) => Promise<any[] | null>;
+  
+  // Debug functions
+  testSync: () => Promise<void>;
+  checkInitialization: () => Promise<void>;
 }
 
 // Create the context
@@ -180,13 +184,18 @@ export const OfflineProvider: React.FC<OfflineProviderProps> = ({ children }) =>
           setIsOnline(true);
           console.log('[OfflineContext] Real network connection detected');
           
-                     // Auto-sync when coming back online
-           if (pendingInspections > 0 || pendingPhotos > 0) {
-             startSync();
-           }
-           
-           // Preload feeder data for offline use
-           preloadFeederData();
+          // Auto-sync when coming back online
+          if (pendingInspections > 0 || pendingPhotos > 0) {
+            startSync();
+          }
+          
+          // Preload feeder data for offline use (only when actually online)
+          try {
+            await preloadFeederData();
+          } catch (error) {
+            console.warn('[OfflineContext] Failed to preload feeder data:', error);
+            // Don't fail the network check if preload fails
+          }
         }
       } catch (error) {
         if (isOnline === true) {
@@ -405,48 +414,43 @@ export const OfflineProvider: React.FC<OfflineProviderProps> = ({ children }) =>
 
   // Start sync process
   const startSync = useCallback(async () => {
-    if (!isInitialized) {
-      console.log('[OfflineContext] Cannot start sync - not initialized yet');
-      return;
-    }
-    
-    if (isSyncing || !isOnline) {
-      console.log('[OfflineContext] Sync already in progress or offline');
+    if (isSyncing || !isOnline || !isInitialized) {
+      console.log('[OfflineContext] Cannot start sync:', { isSyncing, isOnline, isInitialized });
       return;
     }
 
     setIsSyncing(true);
     setSyncProgress(0);
-
+    
     try {
       console.log('[OfflineContext] Starting sync process...');
+      console.log('[OfflineContext] Current state:', { isOnline, isInitialized, totalOfflineItems });
+      
+      // Clean up orphaned sync queue items first
+      await cleanupOrphanedSyncItems();
       
       // Get sync stats
       const stats = await offlineStorageCompat.getSyncStats();
-      const totalItems = stats.pendingInspections + stats.pendingPhotos;
+      const totalItems = stats.syncQueueCount;
       
-      console.log('[OfflineContext] Starting sync with stats:', {
-        pendingInspections: stats.pendingInspections,
-        pendingPhotos: stats.pendingPhotos,
-        syncQueueCount: stats.syncQueueCount,
-        totalItems,
-      });
+      console.log('[OfflineContext] Sync stats:', stats);
+      console.log('[OfflineContext] Total items to sync:', totalItems);
       
       if (totalItems === 0) {
         console.log('[OfflineContext] No items to sync');
-        setSyncProgress(100);
-        setIsSyncing(false);
         return;
       }
-
+      
+      console.log('[OfflineContext] Syncing', totalItems, 'items...');
+      
       let processedItems = 0;
-
-      // Process sync queue
       let queueIterations = 0;
-      while (true) {
-        const syncItem = await offlineStorageCompat.getNextSyncItem();
+      const maxIterations = totalItems * 2; // Prevent infinite loops
+      
+      while (processedItems < totalItems && queueIterations < maxIterations) {
         queueIterations++;
         
+        const syncItem = await offlineStorageCompat.getNextSyncItem();
         console.log(`[OfflineContext] Sync queue iteration ${queueIterations}:`, syncItem);
         
         if (!syncItem) {
@@ -457,9 +461,11 @@ export const OfflineProvider: React.FC<OfflineProviderProps> = ({ children }) =>
         try {
           if (syncItem.type === 'inspection') {
             // Sync inspection
+            console.log(`[OfflineContext] Syncing inspection: ${syncItem.offlineId}`);
             await syncInspection(syncItem.offlineId);
           } else if (syncItem.type === 'photo') {
             // Sync photo
+            console.log(`[OfflineContext] Syncing photo: ${syncItem.offlineId}`);
             await syncPhoto(syncItem.offlineId);
           }
 
@@ -470,9 +476,26 @@ export const OfflineProvider: React.FC<OfflineProviderProps> = ({ children }) =>
           // Update progress
           const progress = Math.round((processedItems / totalItems) * 100);
           setSyncProgress(progress);
+          
+          console.log(`[OfflineContext] Successfully synced item ${processedItems}/${totalItems} (${progress}%)`);
 
         } catch (error) {
           console.error('[OfflineContext] Sync failed for item:', syncItem.offlineId, error);
+          
+          // Handle specific error cases
+          if (syncItem.type === 'photo') {
+            try {
+              // Check if photo still exists
+              const photo = await offlineStorageCompat.getPhotoByOfflineId(syncItem.offlineId);
+              if (!photo) {
+                console.warn(`[OfflineContext] Photo ${syncItem.offlineId} no longer exists, removing from sync queue`);
+                await offlineStorageCompat.removeFromSyncQueue(syncItem.id);
+                continue; // Skip to next item
+              }
+            } catch (checkError) {
+              console.error('[OfflineContext] Error checking photo existence:', checkError);
+            }
+          }
           
           // Update sync status to failed
           if (syncItem.type === 'inspection') {
@@ -497,6 +520,18 @@ export const OfflineProvider: React.FC<OfflineProviderProps> = ({ children }) =>
       
       console.log('[OfflineContext] Sync completed. Processed items:', processedItems);
       
+      // Dispatch custom event to notify other components that sync is complete
+      // This allows them to refresh their data to include newly synced inspections
+      if (processedItems > 0) {
+        window.dispatchEvent(new CustomEvent('offlineSyncCompleted', {
+          detail: {
+            syncedInspections: processedItems,
+            timestamp: Date.now()
+          }
+        }));
+        console.log('[OfflineContext] Dispatched offlineSyncCompleted event');
+      }
+      
     } catch (error) {
       console.error('[OfflineContext] Sync process failed:', error);
     } finally {
@@ -504,6 +539,41 @@ export const OfflineProvider: React.FC<OfflineProviderProps> = ({ children }) =>
       setSyncProgress(0);
     }
   }, [isSyncing, isOnline, getSyncStats, isInitialized]);
+
+  // Clean up orphaned sync queue items
+  const cleanupOrphanedSyncItems = async () => {
+    try {
+      console.log('[OfflineContext] Cleaning up orphaned sync queue items...');
+      
+      // Get all sync queue items
+      const syncItems = await offlineStorageCompat.getSyncQueueItems();
+      let cleanedCount = 0;
+      
+      for (const item of syncItems) {
+        if (item.type === 'inspection') {
+          const inspection = await offlineStorageCompat.getInspectionByOfflineId(item.offlineId);
+          if (!inspection) {
+            console.warn(`[OfflineContext] Removing orphaned inspection sync item: ${item.offlineId}`);
+            await offlineStorageCompat.removeFromSyncQueue(item.id);
+            cleanedCount++;
+          }
+        } else if (item.type === 'photo') {
+          const photo = await offlineStorageCompat.getPhotoByOfflineId(item.offlineId);
+          if (!photo) {
+            console.warn(`[OfflineContext] Removing orphaned photo sync item: ${item.offlineId}`);
+            await offlineStorageCompat.removeFromSyncQueue(item.id);
+            cleanedCount++;
+          }
+        }
+      }
+      
+      if (cleanedCount > 0) {
+        console.log(`[OfflineContext] Cleaned up ${cleanedCount} orphaned sync items`);
+      }
+    } catch (error) {
+      console.error('[OfflineContext] Error during cleanup:', error);
+    }
+  };
 
   // Sync inspection
   const syncInspection = async (offlineId: string) => {
@@ -520,23 +590,82 @@ export const OfflineProvider: React.FC<OfflineProviderProps> = ({ children }) =>
       console.log('[OfflineContext] Syncing inspection:', offlineId);
       console.log('[OfflineContext] Inspection data to sync:', inspection.data);
       
+      // Determine the correct API endpoint based on inspection type
+      let apiEndpoint = '/api/inspections'; // Default
+      
+      // Check if this is a substation inspection (primary or secondary)
+      const isSubstationInspection = 
+        inspection.data.substationType === 'primary' || 
+        inspection.data.substationType === 'secondary' ||
+        inspection.data.type === 'secondary' ||
+        // Check for substation-specific inspection item arrays
+        (inspection.data.siteCondition && Array.isArray(inspection.data.siteCondition)) ||
+        (inspection.data.transformer && Array.isArray(inspection.data.transformer)) ||
+        (inspection.data.areaFuse && Array.isArray(inspection.data.areaFuse)) ||
+        (inspection.data.arrestors && Array.isArray(inspection.data.arrestors)) ||
+        (inspection.data.switchgear && Array.isArray(inspection.data.switchgear)) ||
+        (inspection.data.paintWork && Array.isArray(inspection.data.paintWork)) ||
+        (inspection.data.generalBuilding && Array.isArray(inspection.data.generalBuilding)) ||
+        (inspection.data.controlEquipment && Array.isArray(inspection.data.controlEquipment)) ||
+        (inspection.data.powerTransformer && Array.isArray(inspection.data.powerTransformer)) ||
+        (inspection.data.outdoorEquipment && Array.isArray(inspection.data.outdoorEquipment)) ||
+        (inspection.data.basement && Array.isArray(inspection.data.basement));
+      
+      if (isSubstationInspection) {
+        // This is a substation inspection (primary or secondary)
+        apiEndpoint = '/api/substations';
+        console.log('[OfflineContext] Using substation endpoint:', apiEndpoint, 'for inspection type:', inspection.data.type || inspection.data.substationType);
+      } else if (inspection.data.feederName || inspection.data.poleId) {
+        // This is an overhead line inspection
+        apiEndpoint = '/api/inspections';
+        console.log('[OfflineContext] Using overhead line endpoint:', apiEndpoint);
+      }
+      
+      // Prepare the data for the API
+      const dataToSync = {
+        ...inspection.data,
+        // Ensure required fields are present
+        createdAt: inspection.data.createdAt || new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        // Add user information if available
+        createdBy: inspection.data.createdBy || 'Offline User',
+        inspectedBy: inspection.data.inspectedBy || 'Offline User'
+      };
+      
+      console.log('[OfflineContext] Sending data to endpoint:', apiEndpoint, dataToSync);
+      
       // Make real API call to sync inspection using apiRequest utility
-      const result = await apiRequest('/api/inspections', {
+      const result = await apiRequest(apiEndpoint, {
         method: 'POST',
-        body: JSON.stringify(inspection.data)
+        body: JSON.stringify(dataToSync)
       });
 
       console.log('[OfflineContext] Inspection synced successfully:', result);
+
+      // Get the server ID from the response
+      const serverId = result.id || result._id || result.firestoreId;
+      
+      // Dispatch event with ID mapping before deleting offline inspection
+      window.dispatchEvent(new CustomEvent('inspectionSynced', {
+        detail: {
+          offlineId: offlineId,
+          serverId: serverId,
+          inspectionData: dataToSync,
+          timestamp: Date.now()
+        }
+      }));
+      console.log('[OfflineContext] Dispatched inspectionSynced event with mapping:', { offlineId, serverId });
 
       // Update sync status with real server ID
       await offlineStorageCompat.updateInspectionSyncStatus(
         offlineId,
         'synced',
-        result.id || result._id // Real server ID
+        serverId
       );
 
       // Remove from offline storage after successful sync
       await offlineStorageCompat.deleteInspection(offlineId);
+      console.log(`[OfflineContext] Inspection ${offlineId} removed from offline storage`);
 
     } catch (error) {
       console.error('[OfflineContext] Failed to sync inspection:', offlineId, error);
@@ -551,18 +680,67 @@ export const OfflineProvider: React.FC<OfflineProviderProps> = ({ children }) =>
     }
     
     try {
+      console.log(`[OfflineContext] Attempting to sync photo: ${offlineId}`);
+      
       const photo = await offlineStorageCompat.getPhotoByOfflineId(offlineId);
       if (!photo) {
-        throw new Error('Photo not found');
+        console.warn(`[OfflineContext] Photo not found for offlineId: ${offlineId}, cleaning up orphaned sync queue item`);
+        // Remove the orphaned sync queue item since the photo doesn't exist
+        await offlineStorageCompat.removeFromSyncQueue(offlineId);
+        return; // Skip this photo, don't throw error
       }
 
-      console.log('[OfflineContext] Syncing photo:', offlineId);
+      console.log('[OfflineContext] Photo found, syncing:', {
+        offlineId,
+        filename: photo.filename,
+        type: photo.type,
+        size: photo.size,
+        inspectionId: photo.inspectionId
+      });
       
       // Make real API call to sync photo
       const formData = new FormData();
       formData.append('photo', dataURLtoBlob(photo.data), photo.filename);
       formData.append('assetId', photo.inspectionId);
-      formData.append('photoType', 'overhead-inspection');
+      
+      // Determine photo type based on inspection type
+      let photoType = 'overhead-inspection'; // Default
+      if (photo.inspectionId && photo.inspectionId.startsWith('offline_')) {
+        // This is an offline inspection, check the inspection data
+        try {
+          const inspection = await offlineStorageCompat.getInspectionByOfflineId(photo.inspectionId);
+          if (inspection) {
+            // Use the same detection logic as syncInspection
+            const isSubstationInspection = 
+              inspection.data.substationType === 'primary' || 
+              inspection.data.substationType === 'secondary' ||
+              inspection.data.type === 'secondary' ||
+              // Check for substation-specific inspection item arrays
+              (inspection.data.siteCondition && Array.isArray(inspection.data.siteCondition)) ||
+              (inspection.data.transformer && Array.isArray(inspection.data.transformer)) ||
+              (inspection.data.areaFuse && Array.isArray(inspection.data.areaFuse)) ||
+              (inspection.data.arrestors && Array.isArray(inspection.data.arrestors)) ||
+              (inspection.data.switchgear && Array.isArray(inspection.data.switchgear)) ||
+              (inspection.data.paintWork && Array.isArray(inspection.data.paintWork)) ||
+              (inspection.data.generalBuilding && Array.isArray(inspection.data.generalBuilding)) ||
+              (inspection.data.controlEquipment && Array.isArray(inspection.data.controlEquipment)) ||
+              (inspection.data.powerTransformer && Array.isArray(inspection.data.powerTransformer)) ||
+              (inspection.data.outdoorEquipment && Array.isArray(inspection.data.outdoorEquipment)) ||
+              (inspection.data.basement && Array.isArray(inspection.data.basement));
+            
+            if (isSubstationInspection) {
+              photoType = 'substation-inspection';
+              console.log('[OfflineContext] Photo type determined as substation-inspection for inspection:', inspection.data.type || inspection.data.substationType);
+            }
+          }
+        } catch (error) {
+          console.warn('[OfflineContext] Could not determine photo type, using default:', error);
+        }
+      }
+      
+      formData.append('photoType', photoType);
+      
+      console.log('[OfflineContext] Uploading photo to server with type:', photoType);
       
       // Use apiRequest for consistency, but handle FormData specially
       const result = await apiRequest('/api/photos/upload-file', {
@@ -581,9 +759,22 @@ export const OfflineProvider: React.FC<OfflineProviderProps> = ({ children }) =>
 
       // Remove from offline storage after successful sync
       await offlineStorageCompat.deletePhoto(offlineId);
+      console.log(`[OfflineContext] Photo ${offlineId} removed from offline storage`);
 
     } catch (error) {
       console.error('[OfflineContext] Failed to sync photo:', offlineId, error);
+      
+      // If it's a "Photo not found" error, clean up the orphaned sync queue item
+      if (error instanceof Error && error.message.includes('Photo not found')) {
+        console.warn(`[OfflineContext] Cleaning up orphaned sync queue item for missing photo: ${offlineId}`);
+        try {
+          await offlineStorageCompat.removeFromSyncQueue(offlineId);
+        } catch (cleanupError) {
+          console.error('[OfflineContext] Failed to cleanup orphaned sync queue item:', cleanupError);
+        }
+        return; // Don't throw error, just skip this photo
+      }
+      
       throw error;
     }
   };
@@ -666,6 +857,54 @@ export const OfflineProvider: React.FC<OfflineProviderProps> = ({ children }) =>
     }
   }, [isInitialized]);
 
+  // Test sync function for debugging
+  const testSync = useCallback(async () => {
+    console.log('[OfflineContext] Testing sync process...');
+    console.log('[OfflineContext] Current state:', {
+      isOnline,
+      isInitialized,
+      isSyncing,
+      totalOfflineItems,
+      pendingInspections,
+      pendingPhotos
+    });
+    
+    try {
+      // Check offline storage status
+      const stats = await offlineStorageCompat.getSyncStats();
+      console.log('[OfflineContext] Offline storage stats:', stats);
+      
+      // Check if there are items to sync
+      if (stats.syncQueueCount > 0) {
+        console.log('[OfflineContext] Found items to sync, starting sync...');
+        await startSync();
+      } else {
+        console.log('[OfflineContext] No items in sync queue');
+      }
+    } catch (error) {
+      console.error('[OfflineContext] Test sync failed:', error);
+    }
+  }, [isOnline, isInitialized, isSyncing, totalOfflineItems, pendingInspections, pendingPhotos, startSync]);
+
+  // Enhanced initialization check
+  const checkInitialization = useCallback(async () => {
+    try {
+      console.log('[OfflineContext] Checking initialization status...');
+      const status = offlineStorageCompat.getStatus();
+      console.log('[OfflineContext] Storage status:', status);
+      
+      if (status.isReady) {
+        console.log('[OfflineContext] Storage is ready');
+        const stats = await offlineStorageCompat.getSyncStats();
+        console.log('[OfflineContext] Current sync stats:', stats);
+      } else {
+        console.log('[OfflineContext] Storage not ready yet');
+      }
+    } catch (error) {
+      console.error('[OfflineContext] Initialization check failed:', error);
+    }
+  }, []);
+
   // Context value
   const value: OfflineContextType = {
     isInitialized,
@@ -689,6 +928,8 @@ export const OfflineProvider: React.FC<OfflineProviderProps> = ({ children }) =>
     isNetworkCheckDisabled,
     preloadFeederData,
     getCachedFeederData,
+    testSync,
+    checkInitialization
   };
 
   return (
@@ -706,3 +947,4 @@ export const useOffline = (): OfflineContextType => {
   }
   return context;
 };
+    
