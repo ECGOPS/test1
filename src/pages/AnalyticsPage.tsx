@@ -815,7 +815,15 @@ export default function AnalyticsPage() {
         op5Count: op5Data.length,
         controlCount: controlData.length,
         hasNextPage: offset + pageSize < totalCount,
-        hasPreviousPage: offset > 0
+        hasPreviousPage: offset > 0,
+        op5Data: op5Data,
+        controlData: controlData
+      });
+      
+      console.log('[AnalyticsPage] Metrics should now show:', {
+        totalFaults: (op5Data.length || 0) + (controlData.length || 0),
+        op5Faults: op5Data.length || 0,
+        controlOutages: controlData.length || 0
       });
       
       // Calculate reliability indices based on current page data
@@ -2680,7 +2688,7 @@ export default function AnalyticsPage() {
           </div>
         )}
         
-        {/* Summary Cards Section - unchanged */}
+        {/* Summary Cards Section - Updated to use server-side data */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
           <Card className="bg-red-50 dark:bg-[#2a2325] border border-red-200 dark:border-red-900 hover:shadow-md transition-shadow duration-200">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
@@ -2688,10 +2696,22 @@ export default function AnalyticsPage() {
               <AlertTriangle className="h-4 w-4 text-red-600 dark:text-red-300" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl sm:text-3xl font-bold text-red-900 dark:text-red-100">{filteredFaults.length}</div>
-              <p className="text-xs text-red-700 dark:text-red-200">
-                {filteredFaults.filter((f: any) => f.status === "pending").length} pending
-              </p>
+              {isLoadingPage ? (
+                <div className="flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span className="text-sm text-muted-foreground">Loading...</span>
+                </div>
+              ) : (
+                <>
+                  <div className="text-2xl sm:text-3xl font-bold text-red-900 dark:text-red-100">
+                    {(currentPageData.op5Faults?.length || 0) + (currentPageData.controlOutages?.length || 0)}
+                  </div>
+                  <p className="text-xs text-red-700 dark:text-red-200">
+                    {((currentPageData.op5Faults || []).filter((f: any) => f.status === "pending").length) + 
+                     ((currentPageData.controlOutages || []).filter((f: any) => f.status === "pending").length)} pending
+                  </p>
+                </>
+              )}
             </CardContent>
           </Card>
           
@@ -2701,27 +2721,45 @@ export default function AnalyticsPage() {
               <Wrench className="h-4 w-4 text-blue-600 dark:text-blue-300" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl sm:text-3xl font-bold text-blue-900 dark:text-blue-100">
-                {filteredFaults.filter((f: any) => 'substationNo' in f).length}
-              </div>
-              <p className="text-xs text-blue-700 dark:text-blue-200">
-                {filterRegion || filterDistrict ? `In selected area` : 'Across all regions'}
-              </p>
+              {isLoadingPage ? (
+                <div className="flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span className="text-sm text-muted-foreground">Loading...</span>
+                </div>
+              ) : (
+                <>
+                  <div className="text-2xl sm:text-3xl font-bold text-blue-900 dark:text-blue-100">
+                    {currentPageData.op5Faults?.length || 0}
+                  </div>
+                  <p className="text-xs text-blue-700 dark:text-blue-200">
+                    {filterRegion || filterDistrict ? `In selected area` : 'Across all regions'}
+                  </p>
+                </>
+              )}
             </CardContent>
           </Card>
           
-          <Card className="bg-purple-50 dark:bg-[#241f2e] border border-purple-200 dark:border-purple-900 hover:shadow-md transition-shadow duration-200">
+          <Card className="bg-purple-50 dark:bg-[#241f2e] border border-purple-200 dark:border-red-900 hover:shadow-md transition-shadow duration-200">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-base font-medium text-purple-700 dark:text-purple-200">Control Outages</CardTitle>
               <Users className="h-4 w-4 text-purple-600 dark:text-purple-300" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl sm:text-3xl font-bold text-purple-900 dark:text-purple-100">
-                {filteredFaults.filter((f: any) => 'loadMW' in f).length}
-              </div>
-              <p className="text-xs text-purple-700 dark:text-purple-200">
-                {filterRegion || filterDistrict ? `In selected area` : 'Across all regions'}
-              </p>
+              {isLoadingPage ? (
+                <div className="flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span className="text-sm text-muted-foreground">Loading...</span>
+                </div>
+              ) : (
+                <>
+                  <div className="text-2xl sm:text-3xl font-bold text-purple-900 dark:text-purple-100">
+                    {currentPageData.controlOutages?.length || 0}
+                  </div>
+                  <p className="text-xs text-purple-700 dark:text-purple-200">
+                    {filterRegion || filterDistrict ? `In selected area` : 'Across all regions'}
+                  </p>
+                </>
+              )}
             </CardContent>
           </Card>
         </div>
@@ -2743,7 +2781,7 @@ export default function AnalyticsPage() {
                 <CardDescription className="text-xs sm:text-sm mt-1 dark:text-gray-300">Analysis of repair times for OP5 faults</CardDescription>
               </div>
               <Badge variant="outline" className="text-xs sm:text-sm dark:text-gray-200 dark:border-gray-600">
-                {filteredFaults.filter(f => 
+                {(currentPageData.op5Faults || []).filter(f => 
                   ('faultLocation' in f || 'substationName' in f) && 
                   f.repairDate && 
                   f.repairEndDate
@@ -2760,7 +2798,7 @@ export default function AnalyticsPage() {
                 <CardContent>
                   <div className="text-xl sm:text-2xl font-bold text-yellow-900 dark:text-yellow-100">
                     {(() => {
-                      const op5FaultsWithMTTR = filteredFaults.filter(f => 
+                      const op5FaultsWithMTTR = (currentPageData.op5Faults || []).filter(f => 
                         ('faultLocation' in f || 'substationName' in f) && 
                         f.repairDate && 
                         f.repairEndDate
@@ -2788,7 +2826,7 @@ export default function AnalyticsPage() {
                 <CardContent>
                   <div className="text-xl sm:text-2xl font-bold text-orange-900 dark:text-orange-100">
                     {(() => {
-                      const op5FaultsWithMTTR = filteredFaults.filter(f => 
+                      const op5FaultsWithMTTR = (currentPageData.op5Faults || []).filter(f => 
                         ('faultLocation' in f || 'substationName' in f) && 
                         f.repairDate && 
                         f.repairEndDate
@@ -2814,14 +2852,14 @@ export default function AnalyticsPage() {
                 </CardHeader>
                 <CardContent>
                   <div className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-gray-100">
-                    {filteredFaults.filter(f => 
+                    {(currentPageData.op5Faults || []).filter(f => 
                       ('faultLocation' in f || 'substationName' in f) && 
                       f.repairDate && 
                       f.repairEndDate
                     ).length}
                   </div>
                   <p className="text-xs text-gray-700 dark:text-gray-200 mt-1">
-                    Out of {filteredFaults.filter(f => 'faultLocation' in f || 'substationName' in f).length} total OP5 faults
+                    Out of {(currentPageData.op5Faults || []).filter(f => 'faultLocation' in f || 'substationName' in f).length} total OP5 faults
                   </p>
                 </CardContent>
               </Card>
