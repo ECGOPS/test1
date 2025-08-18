@@ -25,6 +25,8 @@ import autoTable from "jspdf-autotable";
 import { exportOverheadLineInspectionsToExcel } from '@/utils/excelExport';
 import { calculateFeederLengthForFeeder } from '@/utils/calculations';
 import { PhotoService } from "@/services/PhotoService";
+import { PermissionService } from '@/services/PermissionService';
+import { UserRole } from '@/lib/types';
 
 interface OverheadLineInspectionsTableProps {
   inspections: NetworkInspection[];
@@ -44,6 +46,17 @@ export function OverheadLineInspectionsTable({
   userRole
 }: OverheadLineInspectionsTableProps) {
   const [sortedInspections, setSortedInspections] = useState([...inspections]);
+  const permissionService = PermissionService.getInstance();
+  
+  // Helper functions to check permissions
+  const canEditInspection = (userRole: UserRole | undefined) => {
+    return permissionService.canUpdateFeature(userRole || null, 'overhead_line_inspection');
+  };
+
+  const canDeleteInspection = (userRole: UserRole | undefined) => {
+    return permissionService.canDeleteFeature(userRole || null, 'overhead_line_inspection');
+  };
+  
   // Disable client-side pagination since we're using server-side pagination
   // const [currentPage, setCurrentPage] = useState(1);
   // const itemsPerPage = 10;
@@ -781,7 +794,7 @@ export function OverheadLineInspectionsTable({
                           </>
                         )}
                         
-                        {(userRole === 'global_engineer' || userRole === 'district_engineer' || userRole === 'regional_engineer' || userRole === 'project_engineer' || userRole === 'technician' || userRole === 'system_admin') && (
+                        {canEditInspection(userRole as UserRole) && (
                           <DropdownMenuItem onClick={(e) => {
                             e.stopPropagation();
                             onEdit(inspection);
@@ -790,17 +803,19 @@ export function OverheadLineInspectionsTable({
                             Edit
                           </DropdownMenuItem>
                         )}
-                        <DropdownMenuItem onClick={(e) => {
-                          e.stopPropagation();
-                          if (!inspection?.id) {
-                            toast.error("Invalid inspection ID");
-                            return;
-                          }
-                          onDelete(inspection);
-                        }}>
-                          <Trash2 className="mr-2 h-4 w-4" />
-                          Delete
-                        </DropdownMenuItem>
+                        {canDeleteInspection(userRole as UserRole) && (
+                          <DropdownMenuItem onClick={(e) => {
+                            e.stopPropagation();
+                            if (!inspection?.id) {
+                              toast.error("Invalid inspection ID");
+                              return;
+                            }
+                            onDelete(inspection);
+                          }}>
+                            <Trash2 className="mr-2 h-4 w-4" />
+                            Delete
+                          </DropdownMenuItem>
+                        )}
                         <DropdownMenuItem onClick={(e) => {
                           e.stopPropagation();
                           exportToPDF(inspection);

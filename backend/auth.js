@@ -61,11 +61,15 @@ const jwtCheckWithDebug = async (req, res, next) => {
         const tokenUserId = (req.auth?.payload?.oid) || (req.auth?.payload?.sub);
         
         if (tokenUserId) {
+          console.log(`[JWT] 🔍 Looking for user with UID: ${tokenUserId}`);
+          
           // Try to find user by JWT UID first
           let { resources } = await container.items.query({
             query: 'SELECT * FROM c WHERE c.uid = @uid',
             parameters: [{ name: '@uid', value: tokenUserId }]
           }).fetchAll();
+          
+          console.log(`[JWT] 🔍 Users found by UID: ${resources.length}`);
           
           if (resources.length > 0) {
             // User found by JWT UID
@@ -74,45 +78,99 @@ const jwtCheckWithDebug = async (req, res, next) => {
             req.userId = tokenUserId;
             req.user = userData;
             
-            if (process.env.NODE_ENV === 'production') {
-              console.log(`[JWT] User authenticated: ${userData.id}`);
-            } else {
-              console.log(`[JWT] Found user in database:`, { id: userData.id, role: userData.role });
-            }
+            console.log(`[JWT] ✅ User found by UID:`, { id: userData.id, role: userData.role, email: userData.email });
           } else {
             // Try to find user by email
             const jwtEmail = (req.auth?.payload?.email || req.auth?.payload?.preferred_username || '').toLowerCase();
+            console.log(`[JWT] 🔍 Looking for user by email: ${jwtEmail}`);
+            
             const { resources: emailUsers } = await container.items.query({
               query: 'SELECT * FROM c WHERE LOWER(c.email) = @email',
               parameters: [{ name: '@email', value: jwtEmail }]
             }).fetchAll();
             
+            console.log(`[JWT] 🔍 Users found by email: ${emailUsers.length}`);
+            
             if (emailUsers.length > 0) {
-              // Found existing user by email - update UID
+              // Found existing user by email - update UID in database
               const existingUser = emailUsers[0];
+              console.log(`[JWT] Setting req.userRole to: ${existingUser.role}`);
               req.userRole = existingUser.role;
               req.userId = tokenUserId;
               req.user = existingUser;
               
-              console.log(`[JWT] Updated existing user UID: ${existingUser.id} -> ${tokenUserId}`);
-            } else {
-              // Create new user or handle as needed
-              req.userRole = 'user'; // Default role
-              req.userId = tokenUserId;
-              req.user = { id: tokenUserId, role: 'user' };
+              console.log(`[JWT] ✅ User found by email:`, { id: existingUser.id, role: existingUser.role, email: existingUser.email });
+              console.log(`[JWT] 🔄 Updating UID: ${existingUser.id} -> ${tokenUserId}`);
               
-              console.log(`[JWT] New user created with UID: ${tokenUserId}`);
+              // Update the user's UID in the database so future lookups work
+              try {
+                const updatedUser = { ...existingUser, uid: tokenUserId, updatedAt: new Date().toISOString() };
+                await container.item(existingUser.id, existingUser.id).replace(updatedUser);
+                console.log(`[JWT] ✅ UID updated in database for user: ${existingUser.email}`);
+              } catch (updateError) {
+                console.error(`[JWT] ⚠️ Failed to update UID in database:`, updateError);
+                // Continue anyway - the user can still authenticate
+              }
+            } else {
+              // Create new user in database
+              const jwtEmail = (req.auth?.payload?.email || req.auth?.payload?.preferred_username || '').toLowerCase();
+              const jwtName = req.auth?.payload?.name || req.auth?.payload?.preferred_username || 'Unknown User';
+              
+              const newUser = {
+                id: tokenUserId,
+                uid: tokenUserId,
+                email: jwtEmail,
+                name: jwtName,
+                displayName: jwtName,
+                role: 'pending', // Set to pending for approval
+                status: 'pre_registered',
+                region: '',
+                district: '',
+                staffId: '',
+                disabled: false,
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString()
+              };
+              
+              try {
+                // Create the user in the database
+                const { resource } = await container.items.create(newUser);
+                console.log(`[JWT] ✅ New user created in database:`, { id: resource.id, role: resource.role });
+                
+                req.userRole = resource.role;
+                req.userId = tokenUserId;
+                req.user = resource;
+              } catch (createError) {
+                console.error(`[JWT] ❌ Failed to create user in database:`, createError);
+                // Fallback to temporary values
+                req.userRole = 'pending';
+                req.userId = tokenUserId;
+                req.user = newUser;
+              }
             }
           }
         }
       } catch (error) {
         console.error('[JWT] Error during user authentication:', error);
         // Continue with default values
-        req.userRole = 'user';
+        req.userRole = 'pending';
         req.userId = req.auth?.payload?.oid || req.auth?.payload?.sub;
-        req.user = { id: req.userId, role: 'user' };
+        req.user = { id: req.userId, role: 'pending' };
       }
     }
+    
+    // Log final role assignment
+    console.log(`[JWT] 🎯 Final role assignment:`, { 
+      userId: req.userId, 
+      userRole: req.userRole,
+      userEmail: req.user?.email 
+    });
+    
+    // Additional debug logging
+    console.log(`[JWT] 🔍 req.userRole after assignment: ${req.userRole}`);
+    console.log(`[JWT] 🔍 req.userRole type: ${typeof req.userRole}`);
+    console.log(`[JWT] 🔍 req.userRole === null: ${req.userRole === null}`);
+    console.log(`[JWT] 🔍 req.userRole === undefined: ${req.userRole === undefined}`);
     
     next();
   });

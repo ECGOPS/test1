@@ -23,8 +23,130 @@ router.get('/', requireAuth(), requireRole(['system_admin', 'global_engineer', '
     console.log('[ControlOutages] Database:', databaseId);
     console.log('[ControlOutages] Container:', containerId);
     
-    const { resources } = await container.items.query('SELECT * FROM c').fetchAll();
-    res.json(resources);
+    let queryStr = 'SELECT * FROM c';
+    const filters = [];
+    
+    // Apply filters
+    for (const key in req.query) {
+      if (["sort", "order", "limit", "offset", "countOnly"].includes(key)) continue;
+      if (req.query[key] && req.query[key] !== 'all') {
+        filters.push(`c.${key} = "${req.query[key]}"`);
+      }
+    }
+    
+    if (filters.length > 0) {
+      queryStr += ' WHERE ' + filters.join(' AND ');
+      console.log('[ControlOutages] Applied filters:', filters);
+    } else {
+      console.log('[ControlOutages] No filters applied');
+    }
+    
+    // Add sorting
+    if (req.query.sort) {
+      queryStr += ` ORDER BY c.${req.query.sort} ${req.query.order === 'desc' ? 'DESC' : 'ASC'}`;
+    } else {
+      queryStr += ' ORDER BY c.occurrenceDate DESC';
+    }
+    
+    // Extract pagination parameters
+    const limit = parseInt(req.query.limit) || 20;
+    const offset = parseInt(req.query.offset) || 0;
+    const countOnly = req.query.countOnly === 'true';
+    
+    // Validate and cap limit to prevent performance issues
+    const maxLimit = 1000; // Maximum limit to prevent excessive memory usage
+    const finalLimit = Math.min(limit, maxLimit);
+    
+    // Performance warning for large queries
+    if (limit > 500) {
+      console.warn('[ControlOutages] Large query requested:', {
+        requestedLimit: limit,
+        finalLimit,
+        warning: 'Large queries may impact performance'
+      });
+    }
+    
+    console.log('[ControlOutages] Pagination params:', {
+      requestedLimit: limit,
+      finalLimit,
+      offset,
+      countOnly
+    });
+    
+    // Count-only shortcut for better performance
+    if (countOnly) {
+      const countQuery = queryStr.replace(/SELECT \* FROM c/, 'SELECT VALUE COUNT(1) FROM c');
+      const { resources: countResources } = await container.items.query(countQuery).fetchAll();
+      const totalCount = countResources[0] ?? 0;
+      
+      console.log('[ControlOutages] Count query result:', totalCount);
+      return res.json({ total: totalCount });
+    }
+    
+    // Add pagination to main query
+    queryStr += ` OFFSET ${offset} LIMIT ${finalLimit}`;
+    
+    // Execute paginated query
+    console.log('[ControlOutages] Final query:', queryStr);
+    const startTime = Date.now();
+    let resources = [];
+    let executionTime = 0;
+    
+    try {
+      const result = await container.items.query(queryStr).fetchAll();
+      resources = result.resources;
+      executionTime = Date.now() - startTime;
+      console.log('[ControlOutages] Query executed successfully in', executionTime, 'ms');
+    } catch (queryError) {
+      console.error('[ControlOutages] Query execution error:', queryError);
+      return res.status(500).json({
+        error: 'Database query failed',
+        details: queryError.message,
+        code: queryError.code,
+        query: queryStr
+      });
+    }
+    
+    // Get total count without pagination for accurate pagination info
+    let totalCount = 0;
+    try {
+      // Build count query with same filters but without pagination
+      let countQuery = 'SELECT VALUE COUNT(1) FROM c';
+      
+      // Add the same filters that were applied to the main query
+      if (filters.length > 0) {
+        countQuery += ' WHERE ' + filters.join(' AND ');
+      }
+      
+      console.log('[ControlOutages] Count query:', countQuery);
+      const { resources: countResources } = await container.items.query(countQuery).fetchAll();
+      totalCount = countResources[0] ?? 0;
+      console.log('[ControlOutages] Count query result:', totalCount);
+    } catch (countError) {
+      console.error('[ControlOutages] Count query error:', countError);
+      // Don't fail the request, just use the current page count
+      totalCount = resources.length;
+    }
+    
+    // Enhanced logging with performance metrics
+    console.log('[ControlOutages] Query completed:', {
+      totalRecords: totalCount,
+      returnedRecords: resources.length,
+      executionTime: `${executionTime}ms`,
+      pagination: { offset, limit: finalLimit, page: Math.floor(offset / finalLimit) + 1 }
+    });
+    
+    // Return paginated response with metadata
+    res.json({
+      data: resources,
+      total: totalCount,
+      page: Math.floor(offset / finalLimit) + 1,
+      pageSize: finalLimit,
+      totalPages: Math.ceil(totalCount / finalLimit),
+      hasNextPage: offset + finalLimit < totalCount,
+      hasPreviousPage: offset > 0
+    });
+    
   } catch (err) {
     console.error('[ControlOutages] Error:', err);
     res.status(500).json({ error: err.message });

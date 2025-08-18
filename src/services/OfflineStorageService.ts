@@ -17,14 +17,6 @@ interface DBSchemaWithOffline extends DBSchema {
     key: string;
     value: OfflineRecord;
   };
-  vitAssets: {
-    key: string;
-    value: any;
-  };
-  vitInspections: {
-    key: string;
-    value: any;
-  };
   substationInspections: {
     key: string;
     value: any;
@@ -57,12 +49,6 @@ export class OfflineStorageService {
           // Create object stores
           if (!db.objectStoreNames.contains('offlineRecords')) {
             db.createObjectStore('offlineRecords', { keyPath: 'id' });
-          }
-          if (!db.objectStoreNames.contains('vitAssets')) {
-            db.createObjectStore('vitAssets', { keyPath: 'id' });
-          }
-          if (!db.objectStoreNames.contains('vitInspections')) {
-            db.createObjectStore('vitInspections', { keyPath: 'id' });
           }
           if (!db.objectStoreNames.contains('substationInspections')) {
             db.createObjectStore('substationInspections', { keyPath: 'id' });
@@ -147,82 +133,6 @@ export class OfflineStorageService {
     for (const record of syncedRecords) {
       await this.db!.delete('offlineRecords', record.id);
     }
-  }
-
-  public async saveVITAsset(asset: any): Promise<void> {
-    if (!this.db) {
-      await this.initialize();
-    }
-
-    await this.db!.put('vitAssets', asset);
-  }
-
-  public async getVITAssets(): Promise<any[]> {
-    if (!this.db) {
-      await this.initialize();
-    }
-
-    return await this.db!.getAll('vitAssets');
-  }
-
-  public async getPendingAssets(): Promise<{ key: string; asset: any }[]> {
-    if (!this.db) {
-      await this.initialize();
-    }
-
-    const assets = await this.db!.getAll('vitAssets');
-    const pendingAssets = assets.filter(asset => asset.syncStatus === 'pending');
-    
-    return pendingAssets.map(asset => ({
-      key: asset.id,
-      asset: asset
-    }));
-  }
-
-  public async removePendingAsset(key: string): Promise<void> {
-    if (!this.db) {
-      await this.initialize();
-    }
-
-    await this.db!.delete('vitAssets', key);
-  }
-
-  public async saveVITInspection(inspection: any): Promise<void> {
-    if (!this.db) {
-      await this.initialize();
-    }
-
-    await this.db!.put('vitInspections', inspection);
-  }
-
-  public async getVITInspections(): Promise<any[]> {
-    if (!this.db) {
-      await this.initialize();
-    }
-
-    return await this.db!.getAll('vitInspections');
-  }
-
-  public async getPendingInspections(): Promise<{ key: string; inspection: any }[]> {
-    if (!this.db) {
-      await this.initialize();
-    }
-
-    const inspections = await this.db!.getAll('vitInspections');
-    const pendingInspections = inspections.filter(inspection => inspection.syncStatus === 'pending');
-    
-    return pendingInspections.map(inspection => ({
-      key: inspection.id,
-      inspection: inspection
-    }));
-  }
-
-  public async removePendingInspection(key: string): Promise<void> {
-    if (!this.db) {
-      await this.initialize();
-    }
-
-    await this.db!.delete('vitInspections', key);
   }
 
   public async saveSubstationInspection(inspection: any): Promise<void> {

@@ -1,6 +1,6 @@
-const CACHE_NAME = 'ecg-nms-cache-v4';
-const STATIC_CACHE = 'ecg-nms-static-v4';
-const DYNAMIC_CACHE = 'ecg-nms-dynamic-v4';
+const CACHE_NAME = 'ecg-nms-cache-v5';
+const STATIC_CACHE = 'ecg-nms-static-v5';
+const DYNAMIC_CACHE = 'ecg-nms-dynamic-v5';
 
 // IMPORTANT: Photo serve endpoints (/api/photos/serve/*) are treated as IMAGE requests,
 // not API requests, to ensure proper caching and offline handling.
@@ -14,6 +14,18 @@ const STATIC_FILES = [
   '/favicon.ico'
 ];
 
+// Common routes to cache for offline navigation
+const ROUTES_TO_CACHE = [
+  '/asset-management',
+  '/asset-management/overhead-line-inspection',
+  '/asset-management/substation-inspection',
+  '/asset-management/vit-assets',
+  '/asset-management/vit-inspections',
+  '/load-monitoring',
+  '/analytics',
+  '/dashboard'
+];
+
 // Dynamic files to cache on first visit
 const DYNAMIC_FILES = [
   '/src/main.tsx',
@@ -21,24 +33,70 @@ const DYNAMIC_FILES = [
   '/src/App.css'
 ];
 
-// Install event - cache app shell
+// Install event - cache app shell and routes
 self.addEventListener('install', (event) => {
   console.log('[SW] Installing service worker...');
   
   event.waitUntil(
     caches.open(STATIC_CACHE)
       .then((cache) => {
-        console.log('[SW] Caching app shell');
+        console.log('[SW] Caching app shell and routes');
+        // Cache static files first
         return cache.addAll(STATIC_FILES);
       })
       .then(() => {
         console.log('[SW] App shell cached successfully');
+        // Cache common routes for offline navigation
+        return cacheRoutes();
+      })
+      .then(() => {
+        console.log('[SW] Routes cached successfully');
         return self.skipWaiting();
       })
       .catch((error) => {
         console.error('[SW] Failed to cache app shell:', error);
       })
   );
+});
+
+// Function to cache common routes
+async function cacheRoutes() {
+  const cache = await caches.open(STATIC_CACHE);
+  const routePromises = ROUTES_TO_CACHE.map(async (route) => {
+    try {
+      const response = await fetch(route);
+      if (response.ok) {
+        await cache.put(route, response.clone());
+        console.log(`[SW] Cached route: ${route}`);
+      }
+    } catch (error) {
+      console.log(`[SW] Failed to cache route ${route}:`, error);
+    }
+  });
+  
+  await Promise.all(routePromises);
+}
+
+// Function to cache a route when visited
+async function cacheRouteOnVisit(url) {
+  try {
+    const cache = await caches.open(STATIC_CACHE);
+    const response = await fetch(url);
+    if (response.ok) {
+      await cache.put(url, response.clone());
+      console.log(`[SW] Cached route on visit: ${url}`);
+    }
+  } catch (error) {
+    console.log(`[SW] Failed to cache route on visit ${url}:`, error);
+  }
+}
+
+// Listen for messages from the main app to cache routes
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'CACHE_ROUTE') {
+    console.log('[SW] Received route cache request:', event.data.url);
+    cacheRouteOnVisit(event.data.url);
+  }
 });
 
 // Activate event - clean up old caches
@@ -78,6 +136,9 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname === '/' || url.pathname === '/index.html') {
     // App shell - serve from cache first
     event.respondWith(handleAppShell(request));
+  } else if (ROUTES_TO_CACHE.includes(url.pathname)) {
+    // Cached routes - serve from cache first, network fallback
+    event.respondWith(handleCachedRoute(request));
   } else if (url.pathname.startsWith('/api/photos/serve/')) {
     // Photo serve endpoints - treat as images, not API calls
     event.respondWith(handleImages(request));
@@ -95,6 +156,33 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(handleStaticAssets(request));
   }
 });
+
+// Handle cached route requests
+async function handleCachedRoute(request) {
+  try {
+    const cachedResponse = await caches.match(request);
+    if (cachedResponse) {
+      console.log(`[SW] Serving cached route: ${request.url}`);
+      return cachedResponse;
+    }
+    
+    // If not in cache, try network and cache it
+    const networkResponse = await fetch(request);
+    if (networkResponse.ok) {
+      const cache = await caches.open(STATIC_CACHE);
+      cache.put(request, networkResponse.clone());
+      console.log(`[SW] Cached new route: ${request.url}`);
+    }
+    return networkResponse;
+  } catch (error) {
+    console.error(`[SW] Error handling cached route ${request.url}:`, error);
+    // Return a fallback response for offline
+    return new Response('Route not available offline', {
+      status: 503,
+      statusText: 'Service Unavailable - Offline'
+    });
+  }
+}
 
 // Handle app shell requests
 async function handleAppShell(request) {

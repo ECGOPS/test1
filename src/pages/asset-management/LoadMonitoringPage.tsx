@@ -122,7 +122,7 @@ export default function LoadMonitoringPage() {
     if (percentageLoad >= 100) {
       return { status: "OVERLOAD", color: "bg-red-500" };
     } else if (percentageLoad >= 70) {
-      return { status: "Action Required", color: "bg-orange-500" };
+      return { status: "Action Required", color: "bg-yellow-500" };
     } else {
       return { status: "OKAY", color: "bg-green-500" };
     }
@@ -439,8 +439,8 @@ export default function LoadMonitoringPage() {
       });
       
       if (shouldReload) {
-        console.log('[LoadMonitoringPage] Calling loadPageData...');
-        loadPageData(currentPage);
+      console.log('[LoadMonitoringPage] Calling loadPageData...');
+      loadPageData(currentPage);
       } else {
         console.log('[LoadMonitoringPage] Skipping reload - data already present and no filter changes');
       }
@@ -1260,10 +1260,10 @@ export default function LoadMonitoringPage() {
         </div>
             
             <div className="flex-1 max-w-xs">
-              <input
-                type="text"
-                placeholder="Search by substation, number, region, district, or location..."
-                value={searchTerm}
+            <input
+              type="text"
+              placeholder="Search by substation, number, region, district, or location..."
+              value={searchTerm}
                 onChange={e => {
                   console.log('[LoadMonitoringPage] Search term changed from', searchTerm, 'to', e.target.value);
                   setSearchTerm(e.target.value);
@@ -1358,7 +1358,9 @@ export default function LoadMonitoringPage() {
                       return (
                         <TableRow 
                           key={record.id}
-                          className={`hover:bg-muted/50 ${record.isOffline ? 'bg-yellow-50 border-l-4 border-l-yellow-400' : ''}`}
+                          className={`hover:bg-muted/50 ${
+                            record.isOffline ? 'bg-yellow-50 border-l-4 border-l-yellow-400' : ''
+                          }`}
                         >
                           <TableCell className="whitespace-nowrap">
                             <div className="flex items-center gap-2">

@@ -1168,12 +1168,12 @@ export default function InspectionManagementPage() {
 
   // Check if user can edit an inspection
   const canEditInspection = (inspection: SubstationInspection) => {
-    return permissionService.canUpdateFeature(user?.role || null, 'inspection_management');
+    return permissionService.canUpdateFeature(user?.role || null, 'substation_inspection');
   };
 
   // Check if user can delete an inspection
   const canDeleteInspection = (inspection: SubstationInspection) => {
-    return permissionService.canDeleteFeature(user?.role || null, 'inspection_management');
+    return permissionService.canDeleteFeature(user?.role || null, 'substation_inspection');
   };
 
   // Add online status listener

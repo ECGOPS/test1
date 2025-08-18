@@ -493,6 +493,7 @@ export function UsersList() {
       // Force reload users from API - get all users with pagination
       const countResponse = await apiRequest('/api/users?countOnly=true');
       const totalUsers = countResponse.count || 0;
+      console.log("UsersList: Total users count from API:", totalUsers);
       
       let usersList;
       if (totalUsers <= 100) {
@@ -510,6 +511,18 @@ export function UsersList() {
           offset += batchSize;
         }
       }
+      
+      console.log("UsersList: Raw users from API:", {
+        totalLoaded: usersList.length,
+        users: usersList.map(u => ({ id: u.id, name: u.name, email: u.email, status: u.status, role: u.role }))
+      });
+      
+      // Check for pending users specifically
+      const pendingUsers = usersList.filter(u => u.status === 'pre_registered' || u.role === 'pending');
+      console.log("UsersList: Pending users found:", {
+        count: pendingUsers.length,
+        pendingUsers: pendingUsers.map(u => ({ id: u.id, name: u.name, email: u.email, status: u.status, role: u.role }))
+      });
       
       setUsers(usersList);
       console.log("UsersList: Users loaded successfully:", usersList.length);
@@ -565,16 +578,35 @@ export function UsersList() {
   // Recalculate filtered users when search term or original users list changes
   useEffect(() => {
     let filtered = users;
+    
+    // Debug logging to see what users are being processed
+    console.log('[UsersList] Processing users for filtering:', {
+      totalUsers: users.length,
+      pendingUsers: users.filter(u => u.status === 'pre_registered' || u.role === 'pending').length,
+      isICT,
+      currentUserRegion: currentUser?.region,
+      currentUserDistrict: currentUser?.district
+    });
+    
     if (isICT) {
       // Hide system_admin and global_engineer from ICT users
       const globalRoles = ["system_admin", "global_engineer"];
       filtered = filtered.filter(user => !globalRoles.includes(user.role));
+      
+      // Apply region/district filtering for ICT users (including pending users)
       if (currentUser?.district) {
         filtered = filtered.filter(user => user.district === currentUser.district);
       } else if (currentUser?.region) {
         filtered = filtered.filter(user => user.region === currentUser.region);
       }
+      
+      console.log('[UsersList] ICT filtering applied:', {
+        regionFilteredCount: filtered.length,
+        currentUserRegion: currentUser?.region,
+        currentUserDistrict: currentUser?.district
+      });
     }
+    
     if (searchTerm) {
       const lowerCaseSearchTerm = searchTerm.toLowerCase();
       filtered = filtered.filter(user =>
@@ -596,6 +628,12 @@ export function UsersList() {
     if (statusFilter !== "all") {
       filtered = filtered.filter(user => user.status === statusFilter);
     }
+    
+    console.log('[UsersList] Final filtered users:', {
+      totalFiltered: filtered.length,
+      pendingInFiltered: filtered.filter(u => u.status === 'pre_registered' || u.role === 'pending').length
+    });
+    
     setFilteredUsers(filtered);
   }, [users, searchTerm, isICT, currentUser, roleFilter, regionFilter, districtFilter, statusFilter]);
 
@@ -746,56 +784,73 @@ export function UsersList() {
       </div>
       
       {/* Pending Users Section */}
-      {users?.filter(user => user.status === 'pre_registered' || user.role === 'pending').length > 0 && (
-        <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-4">
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2">
-              <Clock className="h-5 w-5 text-yellow-600" />
-              <h3 className="font-semibold text-yellow-800">Pending User Approvals</h3>
+      {(() => {
+        const pendingUsers = users?.filter(user => user.status === 'pre_registered' || user.role === 'pending') || [];
+        console.log('[UsersList] Pending users section:', {
+          totalUsers: users?.length || 0,
+          pendingUsersCount: pendingUsers.length,
+          pendingUsers: pendingUsers.map(u => ({ id: u.id, name: u.name, email: u.email, status: u.status, role: u.role }))
+        });
+        
+        return pendingUsers.length > 0 ? (
+          <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-4">
+            <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center gap-2">
+                <Clock className="h-5 w-5 text-yellow-600" />
+                <h3 className="font-semibold text-yellow-800">Pending User Approvals</h3>
+              </div>
+              <Badge variant="secondary" className="bg-yellow-100 text-yellow-800">
+                {pendingUsers.length} pending
+              </Badge>
             </div>
-            <Badge variant="secondary" className="bg-yellow-100 text-yellow-800">
-              {users.filter(user => user.status === 'pre_registered' || user.role === 'pending').length} pending
-            </Badge>
-          </div>
-          <p className="text-sm text-yellow-700 mb-3">
-            The following users have registered but require administrator approval to access the system.
-          </p>
-          <div className="space-y-2">
-            {users
-              .filter(user => user.status === 'pre_registered' || user.role === 'pending')
-              .slice(0, 3) // Show first 3 pending users
-              .map(user => (
-                <div key={user.id} className="flex items-center justify-between bg-white rounded p-2">
-                  <div className="flex items-center gap-3">
-                    <div className="flex flex-col">
-                      <span className="font-medium text-sm">{user.name}</span>
-                      <span className="text-xs text-gray-500">{user.email}</span>
+            <p className="text-sm text-yellow-700 mb-3">
+              The following users have registered but require administrator approval to access the system.
+            </p>
+            <div className="space-y-2">
+              {pendingUsers
+                .slice(0, 3) // Show first 3 pending users
+                .map(user => (
+                  <div key={user.id} className="flex items-center justify-between bg-white rounded p-2">
+                    <div className="flex items-center gap-3">
+                      <div className="flex flex-col">
+                        <span className="font-medium text-sm">{user.name}</span>
+                        <span className="text-xs text-gray-500">{user.email}</span>
+                      </div>
                     </div>
+                    <Button
+                      size="sm"
+                      onClick={() => openEditDialog(user)}
+                      className="bg-yellow-600 hover:bg-yellow-700 text-white"
+                    >
+                      Review
+                    </Button>
                   </div>
+                ))}
+              {pendingUsers.length > 3 && (
+                <div className="text-center">
                   <Button
+                    variant="outline"
                     size="sm"
-                    onClick={() => openEditDialog(user)}
-                    className="bg-yellow-600 hover:bg-yellow-700 text-white"
+                    onClick={() => setStatusFilter('pre_registered')}
+                    className="text-yellow-700 border-yellow-300 hover:bg-yellow-100"
                   >
-                    Review
+                    View All Pending Users
                   </Button>
                 </div>
-              ))}
-            {users.filter(user => user.status === 'pre_registered' || user.role === 'pending').length > 3 && (
-              <div className="text-center">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setStatusFilter('pre_registered')}
-                  className="text-yellow-700 border-yellow-300 hover:bg-yellow-100"
-                >
-                  View All Pending Users
-                </Button>
-              </div>
-            )}
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        ) : (
+          <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4">
+            <div className="flex items-center gap-2">
+              <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
+              <p className="text-sm text-blue-800">
+                <strong>No Pending Users:</strong> All users have been approved or there are no new registrations.
+              </p>
+            </div>
+          </div>
+        );
+      })()}
       
       {/* User Stats Dashboard */}
       <div className="flex justify-center mb-4">

@@ -185,6 +185,14 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       setSavedInspections([]);
     }
   }, [savedInspections]);
+  
+  // Force loadMonitoringRecords to always be an array
+  useEffect(() => {
+    if (!Array.isArray(loadMonitoringRecords)) {
+      console.warn('[DataContext] loadMonitoringRecords became non-array, forcing reset to empty array');
+      setLoadMonitoringRecords([]);
+    }
+  }, [loadMonitoringRecords]);
 
   // Services
   const inspectionService = SubstationInspectionService.getInstance();
@@ -487,7 +495,14 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       // Check cache first
       if (await isCacheValid('loadMonitoring')) {
         console.log('[DataContext] Using cached load monitoring records');
-        setLoadMonitoringRecords(dataCache.loadMonitoring.data);
+        // Add safety check to ensure data is an array
+        const cachedData = dataCache.loadMonitoring?.data;
+        if (Array.isArray(cachedData)) {
+          setLoadMonitoringRecords(cachedData);
+        } else {
+          console.warn('[DataContext] Cached load monitoring data is not an array, resetting to empty array');
+          setLoadMonitoringRecords([]);
+        }
         // Dispatch cache hit event
         window.dispatchEvent(new CustomEvent('cache-hit'));
         return;
@@ -840,7 +855,14 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
          // Load from cache
          setVitInspections(dataCache.vitInspections.data);
          setNetworkInspections(dataCache.networkInspections.data);
-         setLoadMonitoringRecords(dataCache.loadMonitoring.data);
+         // Add safety check to ensure data is an array
+      const cachedData = dataCache.loadMonitoring?.data;
+      if (Array.isArray(cachedData)) {
+        setLoadMonitoringRecords(cachedData);
+      } else {
+        console.warn('[DataContext] Cached load monitoring data is not an array, resetting to empty array');
+        setLoadMonitoringRecords([]);
+      }
          setOp5Faults(dataCache.op5Faults.data);
          setControlSystemOutages(dataCache.controlOutages.data);
          
@@ -1215,7 +1237,14 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         method: 'POST',
         body: JSON.stringify(record),
       });
-      setLoadMonitoringRecords(prev => [...(prev || []), result]);
+      setLoadMonitoringRecords(prev => {
+        // Add safety check to ensure prev is an array
+        if (!Array.isArray(prev)) {
+          console.warn('[DataContext] addLoadMonitoringRecord: prev is not an array, resetting to empty array');
+          return [result];
+        }
+        return [...prev, result];
+      });
       return result.id;
     } catch (error) {
       console.error('Error saving load monitoring record:', error);
@@ -1238,7 +1267,14 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         method: 'PUT',
         body: JSON.stringify(data),
       });
-      setLoadMonitoringRecords(prev => prev?.map(record => record.id === id ? { ...record, ...data } : record));
+      setLoadMonitoringRecords(prev => {
+        // Add safety check to ensure prev is an array
+        if (!Array.isArray(prev)) {
+          console.warn('[DataContext] updateLoadMonitoringRecord: prev is not an array, resetting to empty array');
+          return [];
+        }
+        return prev.map(record => record.id === id ? { ...record, ...data } : record);
+      });
     } catch (error) {
       console.error('Error updating load monitoring record:', error);
       throw error;
@@ -1254,7 +1290,14 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       if (result === null) {
         console.log('[DataContext] Load monitoring record deleted successfully');
       }
-      setLoadMonitoringRecords(prev => prev?.filter(record => record.id !== id));
+      setLoadMonitoringRecords(prev => {
+        // Add safety check to ensure prev is an array
+        if (!Array.isArray(prev)) {
+          console.warn('[DataContext] deleteLoadMonitoringRecord: prev is not an array, resetting to empty array');
+          return [];
+        }
+        return prev.filter(record => record.id !== id);
+      });
     } catch (error) {
       console.error('Error deleting load monitoring record:', error);
       throw error;

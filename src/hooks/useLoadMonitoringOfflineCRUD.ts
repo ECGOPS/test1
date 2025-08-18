@@ -10,13 +10,18 @@ export const useLoadMonitoringOfflineCRUD = () => {
 
   // Create record with offline fallback
   const createRecord = useCallback(async (record: LoadMonitoringData): Promise<any> => {
+    console.log('[LoadMonitoringOfflineCRUD] createRecord called, isOnline:', isOnline);
+    
     try {
       if (isOnline) {
+        console.log('[LoadMonitoringOfflineCRUD] Attempting online create...');
         // Try online first
-        const result = await apiRequest('/api/load-monitoring', {
+        const result = await apiRequest('/api/loadMonitoring', {
           method: 'POST',
           body: JSON.stringify(record)
         });
+        
+        console.log('[LoadMonitoringOfflineCRUD] Online create successful:', result);
         
         toast({
           title: "Record Created",
@@ -24,8 +29,10 @@ export const useLoadMonitoringOfflineCRUD = () => {
           variant: "default",
         });
         
-        return result;
+        // Return result with synced flag for online operations
+        return { ...result, synced: true };
       } else {
+        console.log('[LoadMonitoringOfflineCRUD] Saving offline...');
         // Save offline
         const offlineId = await saveOffline(record, 'create');
         
@@ -64,13 +71,18 @@ export const useLoadMonitoringOfflineCRUD = () => {
 
   // Update record with offline fallback
   const updateRecord = useCallback(async (id: string, record: LoadMonitoringData): Promise<any> => {
+    console.log('[LoadMonitoringOfflineCRUD] updateRecord called, isOnline:', isOnline, 'id:', id);
+    
     try {
       if (isOnline) {
+        console.log('[LoadMonitoringOfflineCRUD] Attempting online update...');
         // Try online first
-        const result = await apiRequest(`/api/load-monitoring/${id}`, {
+        const result = await apiRequest(`/api/loadMonitoring/${id}`, {
           method: 'PUT',
           body: JSON.stringify(record)
         });
+        
+        console.log('[LoadMonitoringOfflineCRUD] Online update successful:', result);
         
         toast({
           title: "Record Updated",
@@ -78,8 +90,10 @@ export const useLoadMonitoringOfflineCRUD = () => {
           variant: "default",
         });
         
-        return result;
+        // Return result with synced flag for online operations
+        return { ...result, synced: true };
       } else {
+        console.log('[LoadMonitoringOfflineCRUD] Saving update offline...');
         // Save offline
         const offlineId = await saveOffline({ ...record, id }, 'update');
         
@@ -118,12 +132,17 @@ export const useLoadMonitoringOfflineCRUD = () => {
 
   // Delete record with offline fallback
   const deleteRecord = useCallback(async (id: string, record: LoadMonitoringData): Promise<any> => {
+    console.log('[LoadMonitoringOfflineCRUD] deleteRecord called, isOnline:', isOnline, 'id:', id);
+    
     try {
       if (isOnline) {
+        console.log('[LoadMonitoringOfflineCRUD] Attempting online delete...');
         // Try online first
-        const result = await apiRequest(`/api/load-monitoring/${id}`, {
-          method: 'DELETE'
+        const result = await apiRequest(`/api/loadMonitoring/${id}`, {
+          method: "DELETE"
         });
+        
+        console.log('[LoadMonitoringOfflineCRUD] Online delete successful:', result);
         
         toast({
           title: "Record Deleted",
@@ -131,8 +150,10 @@ export const useLoadMonitoringOfflineCRUD = () => {
           variant: "default",
         });
         
-        return result;
+        // Return result with synced flag for online operations
+        return { ...result, synced: true };
       } else {
+        console.log('[LoadMonitoringOfflineCRUD] Saving delete offline...');
         // Save offline
         const offlineId = await saveOffline({ ...record, id }, 'delete');
         

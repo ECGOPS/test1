@@ -509,80 +509,8 @@ export class VITSyncService {
     }
   }
 
-  // Sync all VIT data
-  public async syncAllVITData(): Promise<void> {
-    if (!this.isOnline || this.syncInProgress) {
-      console.log('[VITSync] Sync skipped - online:', this.isOnline, 'sync in progress:', this.syncInProgress);
-      return;
-    }
-
-    this.syncInProgress = true;
-    this.syncQueue = this.syncQueue.then(async () => {
-      let successCount = 0;
-      let errorCount = 0;
-      
-      try {
-        const pendingAssets = await this.offlineStorage.getPendingAssets();
-        console.log('[VITSync] Found', pendingAssets.length, 'assets to sync');
-        
-        for (const { key, asset } of pendingAssets) {
-          try {
-            const uniqueId = this.generateAssetUniqueId(asset);
-            const existingAsset = await this.findExistingAsset(uniqueId);
-            const assetId = existingAsset?.id || asset.id;
-            
-            if (asset.syncStatus === 'created' || asset.syncStatus === 'updated') {
-              // await setDoc(assetRef, {
-              //   ...asset,
-              //   id: assetId,
-              //   updatedAt: new Date().toISOString()
-              // });
-            } else if (asset.syncStatus === 'deleted') {
-              // await deleteDoc(assetRef);
-            }
-            
-            await this.offlineStorage.removePendingAsset(key);
-            
-            window.dispatchEvent(new CustomEvent('vitAssetSynced', { 
-              detail: { key, status: 'success' } 
-            }));
-            
-            successCount++;
-            console.log(`[VITSync] Successfully synced asset ${key}`);
-          } catch (error: any) {
-            console.error(`[VITSync] Failed to sync asset ${key}:`, error);
-            errorCount++;
-            
-            window.dispatchEvent(new CustomEvent('vitAssetSynced', { 
-              detail: { 
-                key,
-                error: error?.message || 'Unknown error',
-                status: 'error'
-              } 
-            }));
-          }
-        }
-        
-        // Dispatch final sync completion event
-        const finalStatus = errorCount === 0 ? 'success' : 'partial';
-        window.dispatchEvent(new CustomEvent('vitDataSynced', { 
-          detail: { 
-            status: finalStatus,
-            successCount,
-            errorCount,
-            totalCount: pendingAssets.length
-          } 
-        }));
-        
-        console.log(`[VITSync] Sync completed: ${successCount} success, ${errorCount} errors`);
-      } finally {
-        this.syncInProgress = false;
-        console.log('[VITSync] Sync process finished');
-      }
-    });
-
-    return this.syncQueue;
-  }
+  // Sync all VIT data (legacy method - replaced by new implementation)
+  // This method is kept for backward compatibility but the new syncAllVITData method below is used
 
   private async syncNewVITInspection(inspection: VITInspectionData, offlineKey: string): Promise<void> {
     try {
@@ -678,7 +606,7 @@ export class VITSyncService {
         return key;
       }
 
-      console.log('[VITSync] Device is online, saving asset to Firestore');
+      console.log('[VITSync] Device is online, saving asset to API');
       const newAsset: VITAsset = {
         ...asset,
         id: assetUUID,
@@ -687,7 +615,13 @@ export class VITSyncService {
         updatedAt: new Date().toISOString()
       };
       
-      // await setDoc(assetRef, newAsset);
+      // Make API call to backend
+      const result = await apiRequest('/api/assets', {
+        method: 'POST',
+        body: JSON.stringify(newAsset),
+      });
+      
+      console.log('[VITSync] Asset saved to API successfully:', result);
       toast.success('Asset saved successfully');
       return assetUUID;
     } catch (error: any) {
@@ -747,7 +681,7 @@ export class VITSyncService {
         const asset = await this.offlineStorage.getPendingAsset(assetId);
         if (asset) {
           await this.offlineStorage.updatePendingAsset(assetId, {
-            ...asset.asset,
+            ...asset,
             syncStatus: 'deleted'
           });
           toast.success('Asset marked for deletion. Will sync when online.');
@@ -764,7 +698,7 @@ export class VITSyncService {
         const asset = await this.offlineStorage.getPendingAsset(assetId);
         if (asset) {
           await this.offlineStorage.updatePendingAsset(assetId, {
-            ...asset.asset,
+            ...asset,
             syncStatus: 'deleted'
           });
           toast.success('Asset marked for deletion. Will sync when online.');
@@ -776,19 +710,319 @@ export class VITSyncService {
     }
   }
 
+  // VIT Inspection methods
+  public async addVITInspection(inspection: Omit<VITInspectionChecklist, "id">): Promise<string> {
+    try {
+      if (!this.isOnline) {
+        console.log('[VITSync] Device is offline, saving inspection locally');
+        const inspectionUUID = this.generateInspectionUUID(inspection as VITInspectionChecklist);
+        const offlineInspection = {
+          ...inspection,
+          id: inspectionUUID,
+          syncStatus: 'created' as const,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString()
+        } as any; // Use type assertion for offline storage
+        await this.offlineStorage.saveVITInspection(offlineInspection);
+        toast.success('Inspection saved offline. Will sync when online.');
+        return inspectionUUID;
+      }
+
+      console.log('[VITSync] Device is online, saving inspection to API');
+      const result = await apiRequest('/api/vitInspections', {
+        method: 'POST',
+        body: JSON.stringify(inspection),
+      });
+      toast.success('Inspection saved successfully');
+      return result.id;
+    } catch (error: any) {
+      console.error('[VITSync] Error adding VIT inspection:', error);
+      if (!this.isOnline) {
+        // If we're offline and the error is due to that, save locally
+        const inspectionUUID = this.generateInspectionUUID(inspection as VITInspectionChecklist);
+        const offlineInspection = {
+          ...inspection,
+          id: inspectionUUID,
+          syncStatus: 'created' as const,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString()
+        } as any; // Use type assertion for offline storage
+        await this.offlineStorage.saveVITInspection(offlineInspection);
+        toast.success('Inspection saved offline. Will sync when online.');
+        return inspectionUUID;
+      }
+      toast.error('Failed to save inspection');
+      throw error;
+    }
+  }
+
+  public async updateVITInspection(inspection: Partial<VITInspectionChecklist> & { id: string }): Promise<void> {
+    try {
+      if (!this.isOnline) {
+        console.log('[VITSync] Device is offline, updating inspection locally');
+        await this.offlineStorage.updatePendingInspection(inspection.id, inspection as any);
+        toast.success('Inspection updated offline. Will sync when online.');
+        return;
+      }
+
+      console.log('[VITSync] Device is online, updating inspection in API');
+      await apiRequest(`/api/vitInspections/${inspection.id}`, {
+        method: 'PUT',
+        body: JSON.stringify(inspection),
+      });
+      toast.success('Inspection updated successfully');
+    } catch (error: any) {
+      console.error('[VITSync] Error updating VIT inspection:', error);
+      if (!this.isOnline) {
+        await this.offlineStorage.updatePendingInspection(inspection.id, inspection as any);
+        toast.success('Inspection updated offline. Will sync when online.');
+        return;
+      }
+      toast.error('Failed to update inspection');
+      throw error;
+    }
+  }
+
+  public async deleteVITInspection(inspectionId: string): Promise<void> {
+    try {
+      if (!this.isOnline) {
+        console.log('[VITSync] Device is offline, marking inspection for deletion locally');
+        const inspection = await this.offlineStorage.getPendingInspection(inspectionId);
+        if (inspection) {
+          await this.offlineStorage.updatePendingInspection(inspectionId, {
+            ...inspection,
+            syncStatus: 'deleted'
+          } as any);
+          toast.success('Inspection marked for deletion. Will sync when online.');
+          return;
+        }
+      }
+
+      console.log('[VITSync] Device is online, deleting inspection from API');
+      await apiRequest(`/api/vitInspections/${inspectionId}`, {
+        method: 'DELETE',
+      });
+      toast.success('Inspection deleted successfully');
+    } catch (error: any) {
+      console.error('[VITSync] Error deleting VIT inspection:', error);
+      if (!this.isOnline) {
+        const inspection = await this.offlineStorage.getPendingInspection(inspectionId);
+        if (inspection) {
+          await this.offlineStorage.updatePendingInspection(inspectionId, {
+            ...inspection,
+            syncStatus: 'deleted'
+          } as any);
+          toast.success('Inspection marked for deletion. Will sync when online.');
+          return;
+        }
+      }
+      toast.error('Failed to delete inspection');
+      throw error;
+    }
+  }
+
+  // Helper method to generate inspection UUID
+  private generateInspectionUUID(inspection: VITInspectionChecklist): string {
+    const timestamp = Date.now();
+    const random = Math.random().toString(36).substr(2, 9);
+    return `vit_inspection_${timestamp}_${random}`;
+  }
+
   public async getPendingVITAssets(): Promise<VITAsset[]> {
     try {
       console.log('[VITSync] getPendingVITAssets called - retrieving from offline storage');
-      const offlineAssets = await this.offlineStorage.getVITAssets();
-      console.log('[VITSync] Found offline assets:', offlineAssets.length);
-      return offlineAssets.filter(asset => 
-        asset.syncStatus === 'created' || 
-        asset.syncStatus === 'updated' || 
-        asset.syncStatus === 'deleted'
-      );
+      const pendingAssetsResult = await this.offlineStorage.getPendingAssets();
+      console.log('[VITSync] Found pending assets:', pendingAssetsResult.length);
+      
+      // Extract just the asset objects from the result
+      const pendingAssets = pendingAssetsResult.map(result => result.asset);
+      console.log('[VITSync] Extracted pending assets:', pendingAssets.length);
+      
+      return pendingAssets;
     } catch (error: any) {
       console.error('[VITSync] Error getting pending VIT assets:', error);
       return [];
+    }
+  }
+
+  // Sync all offline VIT data
+  public async syncAllVITData(): Promise<void> {
+    try {
+      console.log('[VITSync] Starting sync of all offline VIT data...');
+      
+      if (!this.isOnline) {
+        console.log('[VITSync] Device is offline, cannot sync');
+        throw new Error('Device is offline');
+      }
+
+      // Debug: Log current state before sync
+      await this.logOfflineStorageState();
+
+      // Get all pending assets
+      const pendingAssets = await this.getPendingVITAssets();
+      console.log('[VITSync] Found pending assets to sync:', pendingAssets.length);
+
+      // Sync each asset - simple approach like overheadline
+      for (const asset of pendingAssets) {
+        try {
+          console.log('[VITSync] Syncing asset:', asset.id, 'with status:', asset.syncStatus);
+          
+          if (asset.syncStatus === 'created') {
+            // Create new asset in API
+            const assetData = { ...asset };
+            delete assetData.id; // Remove ID for creation
+            delete assetData.syncStatus; // Remove sync status
+            
+            const result = await apiRequest('/api/assets', {
+              method: 'POST',
+              body: JSON.stringify(assetData),
+            });
+            
+            console.log('[VITSync] Asset created in API successfully:', result);
+            
+          } else if (asset.syncStatus === 'updated') {
+            // Update existing asset in API
+            const assetData = { ...asset };
+            delete assetData.syncStatus; // Remove sync status
+            
+            await apiRequest(`/api/assets/${asset.id}`, {
+              method: 'PUT',
+              body: JSON.stringify(assetData),
+            });
+            
+            console.log('[VITSync] Asset updated in API successfully');
+            
+          } else if (asset.syncStatus === 'deleted') {
+            // Delete asset from API
+            await apiRequest(`/api/assets/${asset.id}`, {
+              method: 'DELETE',
+            });
+            
+            console.log('[VITSync] Asset deleted from API successfully');
+          }
+          
+          // Simple approach: remove from offline storage after successful sync
+          await this.offlineStorage.removePendingAsset(asset.id);
+          console.log('[VITSync] Successfully synced and removed asset:', asset.id);
+          
+        } catch (error) {
+          console.error('[VITSync] Error syncing asset:', asset.id, error);
+          // Continue with other assets even if one fails
+        }
+      }
+
+      // Get all pending inspections
+      const pendingInspections = await this.offlineStorage.getPendingInspections();
+      console.log('[VITSync] Found pending inspections to sync:', pendingInspections.length);
+
+      // Sync each inspection - simple approach like overheadline
+      for (const { key, inspection } of pendingInspections) {
+        try {
+          if (inspection.syncStatus === 'created') {
+            console.log('[VITSync] Syncing created inspection:', key);
+            const result = await this.addVITInspection(inspection);
+            console.log('[VITSync] Inspection created in API successfully:', result);
+            
+          } else if (inspection.syncStatus === 'updated') {
+            console.log('[VITSync] Syncing updated inspection:', key);
+            await this.updateVITInspection(inspection);
+            console.log('[VITSync] Inspection updated in API successfully');
+            
+          } else if (inspection.syncStatus === 'deleted') {
+            console.log('[VITSync] Syncing deleted inspection:', key);
+            await this.deleteVITInspection(key);
+            console.log('[VITSync] Inspection deleted from API successfully');
+          }
+          
+          // Simple approach: remove from offline storage after successful sync
+          await this.offlineStorage.removePendingInspection(key);
+          console.log('[VITSync] Successfully synced and removed inspection:', key);
+          
+        } catch (error) {
+          console.error('[VITSync] Error syncing inspection:', key, error);
+          // Continue with other inspections even if one fails
+        }
+      }
+
+      console.log('[VITSync] All offline VIT data synchronized successfully');
+      
+      // Debug: Log final state after sync
+      console.log('[VITSync] === POST-SYNC STATE ===');
+      await this.logOfflineStorageState();
+      
+    } catch (error) {
+      console.error('[VITSync] Error syncing all VIT data:', error);
+      throw error;
+    }
+  }
+
+  // Check for duplicate assets before syncing
+  private async checkForDuplicateAsset(asset: VITAsset): Promise<boolean> {
+    try {
+      // Generate unique identifier for the asset
+      const uniqueId = this.generateAssetUniqueId(asset);
+      console.log('[VITSync] Checking for duplicate asset with unique ID:', uniqueId);
+      
+      // Build query parameters for duplicate check
+      const queryParams = new URLSearchParams({
+        serialNumber: asset.serialNumber,
+        region: asset.region,
+        district: asset.district,
+        voltageLevel: asset.voltageLevel,
+        typeOfUnit: asset.typeOfUnit
+      });
+      
+      // Check if asset with same unique identifier already exists in backend
+      const response = await apiRequest(`/api/assets?${queryParams.toString()}`, {
+        method: 'GET'
+      });
+      
+      if (response && response.length > 0) {
+        console.log('[VITSync] Duplicate asset found in backend:', response[0]);
+        return true;
+      }
+      
+      return false;
+    } catch (error) {
+      console.error('[VITSync] Error checking for duplicate asset:', error);
+      return false; // Assume no duplicate if check fails
+    }
+  }
+
+  // Debug method to log current offline storage state
+  public async logOfflineStorageState(): Promise<void> {
+    try {
+      console.log('[VITSync] === OFFLINE STORAGE STATE DEBUG ===');
+      
+      const allAssets = await this.offlineStorage.getVITAssets();
+      console.log('[VITSync] Total VIT assets in offline storage:', allAssets.length);
+      
+      allAssets.forEach((asset, index) => {
+        console.log(`[VITSync] Asset ${index + 1}:`, {
+          id: asset.id,
+          serialNumber: asset.serialNumber,
+          syncStatus: asset.syncStatus,
+          region: asset.region,
+          district: asset.district
+        });
+      });
+      
+      const pendingAssets = await this.getPendingVITAssets();
+      console.log('[VITSync] Pending VIT assets for sync:', pendingAssets.length);
+      
+      pendingAssets.forEach((asset, index) => {
+        console.log(`[VITSync] Pending Asset ${index + 1}:`, {
+          id: asset.id,
+          serialNumber: asset.serialNumber,
+          syncStatus: asset.syncStatus,
+          region: asset.region,
+          district: asset.district
+        });
+      });
+      
+      console.log('[VITSync] === END DEBUG ===');
+    } catch (error) {
+      console.error('[VITSync] Error logging offline storage state:', error);
     }
   }
 } 

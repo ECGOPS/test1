@@ -47,11 +47,16 @@ const formatDate = (dateString: string | undefined | null) => {
   }
 };
 
+// Helper function to check if an asset is offline
+const isOfflineAsset = (assetId: string): boolean => {
+  return assetId.startsWith('asset_');
+};
+
 interface VITAssetsTableProps {
   assets?: VITAsset[];
   onAddAsset: () => void;
   onEditAsset: (asset: VITAsset) => void;
-  onInspect: (assetId: string) => void;
+  onInspect?: (assetId: string) => void;
   selectedRegion?: string;
   selectedDistrict?: string;
   onRegionChange?: (region: string) => void;
@@ -509,7 +514,16 @@ export function VITAssetsTable({
                   <TableCell>{formatDate(asset.createdAt)}</TableCell>
                   <TableCell>{asset.region || "Unknown Region"}</TableCell>
                   <TableCell>{asset.district || "Unknown District"}</TableCell>
-                  <TableCell className="font-medium">{asset.serialNumber}</TableCell>
+                  <TableCell className="font-medium">
+                    <div className="flex items-center gap-2">
+                      {asset.serialNumber}
+                      {isOfflineAsset(asset.id) && (
+                        <Badge variant="secondary" className="text-xs bg-yellow-100 text-yellow-800">
+                          Offline
+                        </Badge>
+                      )}
+                    </div>
+                  </TableCell>
                   <TableCell>{asset.typeOfUnit}</TableCell>
                   <TableCell>{asset.voltageLevel}</TableCell>
                   <TableCell>{asset.feederName || "Not specified"}</TableCell>
@@ -576,7 +590,7 @@ export function VITAssetsTable({
                         </DropdownMenuItem>
                         <DropdownMenuItem onClick={(e) => {
                           e.stopPropagation();
-                          onInspect(asset.id);
+                          onInspect && onInspect(asset.id);
                         }}>
                           <FileText className="h-4 w-4 mr-2" />
                           Add Inspection

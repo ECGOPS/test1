@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import { useData } from "@/contexts/DataContext";
 import { useAzureADAuth } from "@/contexts/AzureADAuthContext";
 import { Layout } from "@/components/layout/Layout";
@@ -6,15 +6,11 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { VITAssetsTable } from "@/components/vit/VITAssetsTable";
 import { VITAssetForm } from "@/components/vit/VITAssetForm";
-import { VITInspectionForm } from "@/components/vit/VITInspectionForm";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { VITAsset } from "@/lib/types";
+import { VITAsset, VITStatus, VoltageLevel } from "@/lib/types";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { getPendingSyncItems } from "@/utils/db";
-import { initDB } from "@/utils/db";
-import { OfflineInspectionService } from "@/services/OfflineInspectionService";
-import { VITSyncService } from "@/services/VITSyncService";
+import { VITOfflineService } from '@/services/VITOfflineService';
 import { Card } from "@/components/ui/card";
 import { Info, Database, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -28,7 +24,7 @@ import {
 } from "@/components/ui/select";
 import { VITMapView } from '@/components/vit/VITMapView';
 import { AccessControlWrapper } from '@/components/access-control/AccessControlWrapper';
-import { apiRequest } from "@/lib/api";
+import { Loader2 } from "lucide-react";
 
 export default function VITInspectionPage() {
   let dataContext;
@@ -43,12 +39,11 @@ export default function VITInspectionPage() {
     );
   }
   
-  const { vitAssets, vitInspections, regions, districts, clearVITAssetsCache } = dataContext;
+  const { vitAssets, vitInspections, regions, districts } = dataContext;
   const { user } = useAzureADAuth();
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState("assets");
   const [isAssetFormOpen, setIsAssetFormOpen] = useState(false);
-  const [isInspectionFormOpen, setIsInspectionFormOpen] = useState(false);
   const [selectedAsset, setSelectedAsset] = useState<VITAsset | null>(null);
   const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
   const [forceUpdate, setForceUpdate] = useState(false);
@@ -60,6 +55,7 @@ export default function VITInspectionPage() {
   const [inspectionSelectedDistrict, setInspectionSelectedDistrict] = useState<string>("all");
   const [selectedRegion, setSelectedRegion] = useState<string>("all");
   const [selectedDistrict, setSelectedDistrict] = useState<string>("all");
+  const [tableUpdateTrigger, setTableUpdateTrigger] = useState(0);
   
   // Pagination state for VIT assets
   const [currentPage, setCurrentPage] = useState(1);
@@ -68,28 +64,19 @@ export default function VITInspectionPage() {
   const [isLoadingAssets, setIsLoadingAssets] = useState(false);
   const [hasMoreAssets, setHasMoreAssets] = useState(true);
   
-  const offlineStorage = OfflineInspectionService.getInstance();
-  const vitSyncService = VITSyncService.getInstance();
+  const vitOfflineService = VITOfflineService.getInstance();
   
-  // Initialize database on mount
-  useEffect(() => {
-    const initializeDatabase = async () => {
-      try {
-        await initDB();
-      } catch (error) {
-        console.error('Error initializing database:', error);
-        toast.error('Failed to initialize offline storage');
-      }
-    };
-    initializeDatabase();
-  }, []);
-
+  // Helper function to check if an inspection is offline
+  const isOfflineInspection = (inspectionId: string): boolean => {
+    return inspectionId.startsWith('inspection_');
+  };
+  
   // Initialize database and load offline data
   useEffect(() => {
     const loadOfflineData = async () => {
       try {
-        const pendingAssets = await vitSyncService.getPendingVITAssets();
-        setOfflineAssets(pendingAssets);
+        const pendingAssets = await vitOfflineService.getPendingAssets();
+        setOfflineAssets(pendingAssets.map(item => ({ ...item.asset, id: item.key })));
       } catch (error) {
         console.error('Error loading offline assets:', error);
       }
@@ -97,6 +84,127 @@ export default function VITInspectionPage() {
 
     loadOfflineData();
   }, []);
+
+  // Network status listener
+  useEffect(() => {
+    const handleOnline = () => {
+      console.log('Device came online');
+      setIsOnline(true);
+      // Refresh offline data when coming back online
+      loadOfflineData();
+    };
+
+    const handleOffline = () => {
+      console.log('Device went offline');
+      setIsOnline(false);
+    };
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  // Listen for offline asset and inspection events
+  useEffect(() => {
+    const handleAssetAdded = (event: CustomEvent) => {
+      if (event.detail.type === 'vit') {
+        console.log('VIT asset added:', event.detail.asset);
+        
+        if (event.detail.status === 'offline') {
+          // Asset saved offline - add to offline assets only
+          const newAsset = { ...event.detail.asset, id: event.detail.asset.id };
+          console.log('Adding offline asset to offline state:', newAsset);
+          
+          setOfflineAssets(prev => {
+            const updated = [...prev, newAsset];
+            console.log('Updated offline assets:', updated);
+            return updated;
+          });
+          
+          // Don't add to main vitAssets - let dedupe handle it
+          // Force table update to trigger re-render
+          setTableUpdateTrigger(prev => prev + 1);
+        } else if (event.detail.status === 'success') {
+          // Asset saved online - refresh data to get the latest from server
+          console.log('Asset saved online, refreshing data');
+          loadVITAssets(1, pageSize);
+          
+          // Force table update
+          setTableUpdateTrigger(prev => prev + 1);
+        }
+      }
+    };
+
+    const handleInspectionAdded = (event: CustomEvent) => {
+      if (event.detail.type === 'vit') {
+        console.log('VIT inspection added:', event.detail.inspection);
+        
+        if (event.detail.status === 'offline') {
+          // Inspection saved offline - could refresh inspections list here if needed
+          // For now, just log it since we're focusing on assets table
+          console.log('Inspection saved offline');
+          
+          // Force table update for inspections tab
+          setTableUpdateTrigger(prev => prev + 1);
+        } else if (event.detail.status === 'success') {
+          // Inspection saved online - refresh data to get the latest from server
+          console.log('Inspection saved online, refreshing data');
+          loadVITAssets(1, pageSize);
+          
+          // Force table update
+          setTableUpdateTrigger(prev => prev + 1);
+        }
+      }
+    };
+
+    const handleVITOfflineDataUpdated = (event: CustomEvent) => {
+      console.log('VIT offline data updated:', event.detail);
+      const updatedOfflineAssets = event.detail.assets;
+      console.log('Setting offline assets:', updatedOfflineAssets);
+      setOfflineAssets(updatedOfflineAssets);
+      
+      // Force table update to trigger re-render with new offline data
+      setTableUpdateTrigger(prev => prev + 1);
+    };
+
+    // Listen for asset synced events (when offline data gets synced to server)
+    const handleAssetSynced = (event: CustomEvent) => {
+      if (event.detail.type === 'vit') {
+        console.log('VIT asset synced:', event.detail.asset);
+        // Refresh data to get the latest from server
+        loadVITAssets(1, pageSize);
+        
+        // Force table update
+        setTableUpdateTrigger(prev => prev + 1);
+      }
+    };
+
+    window.addEventListener('assetAdded', handleAssetAdded as EventListener);
+    window.addEventListener('inspectionAdded', handleInspectionAdded as EventListener);
+    window.addEventListener('vitOfflineDataUpdated', handleVITOfflineDataUpdated as EventListener);
+    window.addEventListener('assetSynced', handleAssetSynced as EventListener);
+
+    return () => {
+      window.removeEventListener('assetAdded', handleAssetAdded as EventListener);
+      window.removeEventListener('inspectionAdded', handleInspectionAdded as EventListener);
+      window.removeEventListener('vitOfflineDataUpdated', handleVITOfflineDataUpdated as EventListener);
+      window.removeEventListener('assetSynced', handleAssetSynced as EventListener);
+    };
+  }, [dataContext.vitAssets, dataContext.setVitAssets, pageSize]);
+
+  // Reload offline data function
+  const loadOfflineData = async () => {
+    try {
+      const pendingAssets = await vitOfflineService.getPendingAssets();
+      setOfflineAssets(pendingAssets.map(item => ({ ...item.asset, id: item.key })));
+    } catch (error) {
+      console.error('Error loading offline assets:', error);
+    }
+  };
 
   // Load VIT assets with pagination
   const loadVITAssets = async (page = 1, size = pageSize) => {
@@ -194,7 +302,51 @@ export default function VITInspectionPage() {
     }
   }, [user, user?.id]);
 
-  // Add effect to handle online/offline status
+  // Add effect to handle online/offline status changes from offline context
+  useEffect(() => {
+    if (isOnline && offlineAssets.length > 0) {
+      // Auto-sync when coming back online with pending items
+      handleManualSync();
+    }
+  }, [isOnline, offlineAssets.length]);
+
+  // Handle force sync events from table
+  useEffect(() => {
+    const handleForceSync = async (event: CustomEvent) => {
+      const { offlineId } = event.detail;
+      if (offlineId && isOnline) {
+        try {
+          await handleManualSync();
+          toast.success('Force sync completed successfully');
+        } catch (error) {
+          console.error('Force sync failed:', error);
+          toast.error('Force sync failed. Please try again.');
+        }
+      }
+    };
+
+    window.addEventListener('forceSync', handleForceSync as EventListener);
+    return () => {
+      window.removeEventListener('forceSync', handleForceSync as EventListener);
+    };
+  }, [isOnline]);
+
+  // Add effect to handle asset added events
+  useEffect(() => {
+    const handleAssetAdded = (event: CustomEvent) => {
+      if (event.detail.type === 'vit') {
+        // Add the new asset to offline assets immediately
+        setOfflineAssets(prev => [...prev, event.detail.asset]);
+      }
+    };
+
+    window.addEventListener('assetAdded', handleAssetAdded as EventListener);
+    return () => {
+      window.removeEventListener('assetAdded', handleAssetAdded as EventListener);
+    };
+  }, []);
+
+  // Add effect to handle online/offline status changes
   useEffect(() => {
     const handleOnlineStatusChange = async () => {
       const isOnlineNow = navigator.onLine;
@@ -203,7 +355,7 @@ export default function VITInspectionPage() {
       if (isOnlineNow) {
         try {
           // Trigger sync when coming back online
-          await vitSyncService.syncAllVITData();
+          await vitOfflineService.syncPendingData();
           setForceUpdate(prev => !prev);
           setPendingSync(false);
         } catch (error) {
@@ -225,7 +377,7 @@ export default function VITInspectionPage() {
   // Handle manual sync
   const handleSync = async () => {
     try {
-      await vitSyncService.syncAllVITData();
+      await vitOfflineService.syncPendingData();
       setForceUpdate(prev => !prev);
       setPendingSync(false);
     } catch (error) {
@@ -234,20 +386,61 @@ export default function VITInspectionPage() {
     }
   };
 
-  const handleRefreshData = async () => {
+  const handleManualSync = async () => {
+    setPendingSync(true);
     try {
-      // Clear the VIT assets cache
-      clearVITAssetsCache();
-      // Force a reload by triggering the useEffect
+      await vitOfflineService.syncPendingData();
       setForceUpdate(prev => !prev);
-      toast.success('Data refreshed successfully');
+      toast.success('Offline data synchronized successfully');
     } catch (error) {
-      console.error('Error refreshing data:', error);
-      toast.error('Failed to refresh data');
+      console.error('Error syncing offline data:', error);
+      toast.error('Failed to synchronize offline data');
+    } finally {
+      setPendingSync(false);
     }
   };
 
-  // Combine online and offline assets with duplicate prevention
+  // Dedupe function that merges assets by stable keys
+  const dedupeAssets = useCallback((onlineAssets: VITAsset[], offlineAssets: VITAsset[]) => {
+    const assetMap = new Map<string, VITAsset>();
+    
+    console.log('[VITInspectionPage] Dedupe - Starting with:', {
+      onlineCount: onlineAssets.length,
+      offlineCount: offlineAssets.length
+    });
+    
+    // First, add all online assets using their stable id
+    onlineAssets.forEach(asset => {
+      const key = asset.id;
+      assetMap.set(key, asset);
+      console.log('[VITInspectionPage] Dedupe - Added online asset:', { key, serialNumber: asset.serialNumber });
+    });
+    
+    // Then, add offline assets using their offlineId, but only if not already present
+    offlineAssets.forEach(offlineAsset => {
+      const offlineKey = offlineAsset.id; // This is the offlineId from VITOfflineService
+      
+      // If we don't have this asset yet, add it
+      if (!assetMap.has(offlineKey)) {
+        assetMap.set(offlineKey, offlineAsset);
+        console.log('[VITInspectionPage] Dedupe - Added offline asset:', { key: offlineKey, serialNumber: offlineAsset.serialNumber });
+      } else {
+        console.log('[VITInspectionPage] Dedupe - Skipped duplicate offline asset:', { key: offlineKey, serialNumber: offlineAsset.serialNumber });
+      }
+    });
+    
+    const result = Array.from(assetMap.values());
+    console.log('[VITInspectionPage] Dedupe - Final result:', {
+      inputOnline: onlineAssets.length,
+      inputOffline: offlineAssets.length,
+      outputTotal: result.length,
+      uniqueKeys: Array.from(assetMap.keys())
+    });
+    
+    return result;
+  }, []);
+
+  // Combine online and offline assets with proper deduplication
   const allAssets = useMemo(() => {
     const onlineAssets = vitAssets || [];
     
@@ -270,22 +463,28 @@ export default function VITInspectionPage() {
       }))
     });
     
-    // Create a map of online assets for quick lookup
-    const onlineAssetsMap = new Map(
-      onlineAssets.map(asset => [
-        `${asset.serialNumber}_${asset.region}_${asset.district}`,
-        asset
-      ])
-    );
-
-    // Filter offline assets to only include those not already in Firebase
-    const uniqueOfflineAssets = offlineAssets.filter(offlineAsset => {
-      const assetIdentifier = `${offlineAsset.serialNumber}_${offlineAsset.region}_${offlineAsset.district}`;
-      return !onlineAssetsMap.has(assetIdentifier);
+    console.log('[VITInspectionPage] Debug - Offline Assets:', {
+      totalOffline: offlineAssets.length,
+      assets: offlineAssets.slice(0, 3).map(a => ({
+        id: a.id,
+        serialNumber: a.serialNumber,
+        region: a.region,
+        district: a.district
+      }))
+    });
+    
+    // Use dedupe function to merge assets
+    const dedupedAssets = dedupeAssets(onlineAssets, offlineAssets);
+    
+    console.log('[VITInspectionPage] Debug - Combined Assets:', {
+      onlineCount: onlineAssets.length,
+      offlineCount: offlineAssets.length,
+      dedupedCount: dedupedAssets.length,
+      tableUpdateTrigger
     });
 
-    return [...onlineAssets, ...uniqueOfflineAssets];
-  }, [vitAssets, offlineAssets]);
+    return dedupedAssets;
+  }, [vitAssets, offlineAssets, tableUpdateTrigger, dedupeAssets]);
 
   // Filter assets based on user role
   const filteredAssets = useMemo(() => {
@@ -460,22 +659,8 @@ export default function VITInspectionPage() {
     navigate(`/asset-management/edit-vit-asset/${asset.id}`);
   };
   
-  const handleAddInspection = (assetId: string) => {
-    setSelectedAssetId(assetId);
-    setIsInspectionFormOpen(true);
-  };
-  
   const handleAssetFormClose = () => {
     setIsAssetFormOpen(false);
-    setSelectedAsset(null);
-  };
-  
-  const handleInspectionFormClose = () => {
-    setIsInspectionFormOpen(false);
-    setSelectedAssetId(null);
-    // Force a re-render by updating the state
-    setForceUpdate(prev => !prev);
-    // Reset any other form-related state if needed
     setSelectedAsset(null);
   };
   
@@ -498,44 +683,70 @@ export default function VITInspectionPage() {
     <AccessControlWrapper type="asset">
       <Layout>
         <div className="container py-8">
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between mb-6">
+        <div className="flex justify-between items-center mb-6">
           <div>
-            <h1 className="text-3xl font-bold tracking-tight">VITs Inspection</h1>
-            <p className="text-muted-foreground mt-1">
-              Manage and monitor VIT assets and conduct inspections
-            </p>
+            <h1 className="text-3xl font-bold text-gray-900">VIT Asset Management</h1>
+            <p className="text-gray-600 mt-2">Manage VIT assets and inspections</p>
+            
+            {/* Offline Status Indicator */}
+            <div className="flex items-center gap-4 mt-3">
+              <div className="flex items-center gap-2">
+                <div className={`w-3 h-3 rounded-full ${isOnline ? 'bg-green-500' : 'bg-red-500'}`}></div>
+                <span className="text-sm font-medium">
+                  {isOnline ? 'Online' : 'Offline'}
+                </span>
+              </div>
+              
+              {offlineAssets.length > 0 && (
+                <div className="flex items-center gap-2 bg-yellow-50 border border-yellow-200 rounded-full px-3 py-1">
+                  <Database className="w-4 h-4 text-yellow-600" />
+                  <span className="text-sm text-yellow-800 font-medium">
+                    {offlineAssets.length} offline asset{offlineAssets.length !== 1 ? 's' : ''}
+                  </span>
+                  {isOnline && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={handleManualSync}
+                      disabled={pendingSync}
+                      className="h-6 px-2 text-xs"
+                    >
+                      {pendingSync ? (
+                        <>
+                          <Loader2 className="w-3 h-3 mr-1 animate-spin" />
+                          Syncing...
+                        </>
+                      ) : (
+                        'Sync Now'
+                      )}
+                    </Button>
+                  )}
+                </div>
+              )}
+              
+              {/* Manual Refresh Button - Hidden */}
+              {/* <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setTableUpdateTrigger(prev => prev + 1);
+                  toast.success('Table refreshed successfully!');
+                }}
+                className="h-8 px-3 text-xs"
+              >
+                <Search className="w-3 h-3 mr-1" />
+                Refresh Table
+              </Button> */}
+            </div>
           </div>
           <div className="flex items-center gap-4 mt-4 md:mt-0">
-            {!isOnline && (
-              <div className="flex items-center gap-2 text-yellow-600">
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                </svg>
-                <span>You are offline</span>
-              </div>
-            )}
-            <Button
-              onClick={handleRefreshData}
-              variant="outline"
-              className="inline-flex items-center gap-2"
+            {/* Add VIT Asset button hidden */}
+            {/* <Button
+              onClick={() => setIsAssetFormOpen(true)}
+              className="bg-blue-600 hover:bg-blue-700"
             >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-              </svg>
-              Refresh Data
-            </Button>
-            {pendingSync && (
-              <Button
-                onClick={handleSync}
-                variant="outline"
-                className="inline-flex items-center gap-2"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                </svg>
-                Sync Now
-              </Button>
-            )}
+              Add VIT Asset
+            </Button> */}
           </div>
         </div>
 
@@ -547,11 +758,39 @@ export default function VITInspectionPage() {
           </TabsList>
           
           <TabsContent value="assets" className="space-y-6">
+            {/* Data Status Summary */}
+            <div className="bg-muted/50 rounded-lg p-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-4">
+                  <div className="flex items-center gap-2">
+                    <div className="w-3 h-3 rounded-full bg-blue-500"></div>
+                    <span className="text-sm font-medium text-muted-foreground">
+                      Online: {vitAssets?.length || 0}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <div className="w-3 h-3 rounded-full bg-yellow-500"></div>
+                    <span className="text-sm font-medium text-muted-foreground">
+                      Offline: {offlineAssets.length}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <div className="w-3 h-3 rounded-full bg-green-500"></div>
+                    <span className="text-sm font-medium text-muted-foreground">
+                      Total: {allAssets.length}
+                    </span>
+                  </div>
+                </div>
+                <div className="text-xs text-muted-foreground">
+                  Last updated: {new Date().toLocaleTimeString()}
+                </div>
+              </div>
+            </div>
+            
             <VITAssetsTable 
               assets={allAssets}
               onAddAsset={handleAddAsset} 
               onEditAsset={handleEditAsset}
-              onInspect={handleAddInspection}
               selectedRegion={selectedRegion}
               selectedDistrict={selectedDistrict}
               onRegionChange={setSelectedRegion}
@@ -740,7 +979,14 @@ export default function VITInspectionPage() {
                               {new Date(inspection.inspectionDate).toLocaleDateString()}
                             </td>
                             <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-foreground">
-                              {asset.serialNumber}
+                              <div className="flex items-center gap-2">
+                                {asset.serialNumber}
+                                {isOfflineInspection(inspection.id) && (
+                                  <Badge variant="secondary" className="text-xs bg-yellow-100 text-yellow-800">
+                                    Offline
+                                  </Badge>
+                                )}
+                              </div>
                             </td>
                             <td className="px-6 py-4 whitespace-nowrap text-sm text-foreground">
                               {region}
@@ -811,24 +1057,6 @@ export default function VITInspectionPage() {
                   handleAssetFormClose();
                   setIsAssetFormOpen(false);
                 }}
-              />
-            </div>
-          </SheetContent>
-        </Sheet>
-
-        {/* Inspection Form Sheet */}
-        <Sheet open={isInspectionFormOpen} onOpenChange={setIsInspectionFormOpen}>
-          <SheetContent className="w-full sm:max-w-xl overflow-y-auto">
-            <SheetHeader>
-              <SheetTitle>New Inspection</SheetTitle>
-              <SheetDescription>
-                Complete the inspection checklist for this VIT asset
-              </SheetDescription>
-            </SheetHeader>
-            <div className="mt-6">
-              <VITInspectionForm 
-                onClose={handleInspectionFormClose}
-                onSuccess={handleInspectionFormClose}
               />
             </div>
           </SheetContent>

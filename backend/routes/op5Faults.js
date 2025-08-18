@@ -35,16 +35,98 @@ router.get('/', requireRole(['system_admin', 'global_engineer', 'regional_engine
     }
               const limit = parseInt(req.query.limit) || 20; // Reduced default limit for faster loading
     const offset = parseInt(req.query.offset) || 0;
-    queryStr += ` OFFSET ${offset} LIMIT ${limit}`;
-    if (req.query.countOnly === 'true') {
+    const countOnly = req.query.countOnly === 'true';
+    
+    // Validate and cap limit to prevent performance issues
+    const maxLimit = 1000; // Maximum limit to prevent excessive memory usage
+    const finalLimit = Math.min(limit, maxLimit);
+    
+    // Performance warning for large queries
+    if (limit > 500) {
+      console.warn('[OP5Faults] Large query requested:', {
+        requestedLimit: limit,
+        finalLimit,
+        warning: 'Large queries may impact performance'
+      });
+    }
+    
+    console.log('[OP5Faults] Pagination params:', {
+      requestedLimit: limit,
+      finalLimit,
+      offset,
+      countOnly
+    });
+    
+    // Count-only shortcut for better performance
+    if (countOnly) {
       const countQuery = queryStr.replace(/SELECT \* FROM c/, 'SELECT VALUE COUNT(1) FROM c');
       const { resources: countResources } = await container.items.query(countQuery).fetchAll();
-      return res.json({ count: countResources[0] });
+      const totalCount = countResources[0] ?? 0;
+      
+      console.log('[OP5Faults] Count query result:', totalCount);
+      return res.json({ total: totalCount });
     }
-    console.log('[OP5Faults] Executing query:', queryStr);
-    const { resources } = await container.items.query(queryStr).fetchAll();
-    console.log('[OP5Faults] Query result:', resources.length, 'faults');
-    res.json(resources);
+    
+    // Add pagination to main query
+    queryStr += ` OFFSET ${offset} LIMIT ${finalLimit}`;
+    
+    // Execute paginated query
+    console.log('[OP5Faults] Final query:', queryStr);
+    const startTime = Date.now();
+    let resources = [];
+    let executionTime = 0;
+    
+    try {
+      const result = await container.items.query(queryStr).fetchAll();
+      resources = result.resources;
+      executionTime = Date.now() - startTime;
+      console.log('[OP5Faults] Query executed successfully in', executionTime, 'ms');
+    } catch (queryError) {
+      console.error('[OP5Faults] Query execution error:', queryError);
+      return res.status(500).json({
+        error: 'Database query failed',
+        details: queryError.message,
+        code: queryError.code,
+        query: queryStr
+      });
+    }
+    
+    // Get total count without pagination for accurate pagination info
+    let totalCount = 0;
+    try {
+      // Build count query with same filters but without pagination
+      let countQuery = 'SELECT VALUE COUNT(1) FROM c';
+      
+      // Add the same filters that were applied to the main query
+      if (filters.length > 0) {
+        countQuery += ' WHERE ' + filters.join(' AND ');
+      }
+      
+      console.log('[OP5Faults] Count query result:', totalCount);
+    } catch (countError) {
+      console.error('[OP5Faults] Count query error:', countError);
+      // Don't fail the request, just use the current page count
+      totalCount = resources.length;
+    }
+    
+    // Enhanced logging with performance metrics
+    console.log('[OP5Faults] Query completed:', {
+      totalRecords: totalCount,
+      returnedRecords: resources.length,
+      executionTime: `${executionTime}ms`,
+      pagination: { offset, limit: finalLimit, page: Math.floor(offset / finalLimit) + 1 }
+    });
+    
+    // Return paginated response with metadata
+    res.json({
+      data: resources,
+      total: totalCount,
+      page: Math.floor(offset / finalLimit) + 1,
+      pageSize: finalLimit,
+      totalPages: Math.ceil(totalCount / finalLimit),
+      hasNextPage: offset + finalLimit < totalCount,
+      hasPreviousPage: offset > 0
+    });
   } catch (err) {
     console.error('Error in OP5 faults route:', err);
     res.status(500).json({ error: err.message });

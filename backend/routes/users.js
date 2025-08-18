@@ -62,6 +62,12 @@ router.get('/me', requireAuth(), async (req, res) => {
 // GET all (read) with filtering, sorting, pagination, and count
 router.get('/', requireAuth(), async (req, res) => {
   try {
+    console.log('[Users] GET request received:', {
+      query: req.query,
+      userId: req.userId,
+      userRole: req.userRole
+    });
+    
     let queryStr = 'SELECT * FROM c';
     const filters = [];
     for (const key in req.query) {
@@ -75,14 +81,28 @@ router.get('/', requireAuth(), async (req, res) => {
     const limit = parseInt(req.query.limit) || 20;
     const offset = parseInt(req.query.offset) || 0;
     queryStr += ` OFFSET ${offset} LIMIT ${limit}`;
+    
+    console.log('[Users] Final query:', queryStr);
+    
     if (req.query.countOnly === 'true') {
       const countQuery = queryStr.replace(/SELECT \* FROM c/, 'SELECT VALUE COUNT(1) FROM c');
+      console.log('[Users] Count query:', countQuery);
       const { resources: countResources } = await container.items.query(countQuery).fetchAll();
+      console.log('[Users] Count result:', countResources[0]);
       return res.json({ count: countResources[0] });
     }
+    
     const { resources } = await container.items.query(queryStr).fetchAll();
+    
+    // Log user details for debugging
+    console.log('[Users] Query result:', {
+      totalUsers: resources.length,
+      users: resources.map(u => ({ id: u.id, name: u.name, email: u.email, status: u.status, role: u.role }))
+    });
+    
     res.json(resources);
   } catch (err) {
+    console.error('[Users] Error in GET /:', err);
     res.status(500).json({ error: err.message });
   }
 });

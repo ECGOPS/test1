@@ -90,23 +90,17 @@ export default function ControlSystemAnalyticsPage() {
   const [activeTab, setActiveTab] = useState<string>("overview");
   const navigate = useNavigate();
 
-  // Add pagination state
+  // Server-side pagination state
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [totalItems, setTotalItems] = useState(0);
-  const [lastVisible, setLastVisible] = useState<any>(null);
-  const [hasMore, setHasMore] = useState(true);
-  const [isLoading, setIsLoading] = useState(false);
-  const [paginatedOutages, setPaginatedOutages] = useState<any[]>([]);
+  const [isLoadingPage, setIsLoadingPage] = useState(false);
+  const [currentPageData, setCurrentPageData] = useState<any[]>([]);
+  const [hasNextPage, setHasNextPage] = useState(false);
+  const [hasPreviousPage, setHasPreviousPage] = useState(false);
 
-  // Cache for total count
-  const [totalCountCache, setTotalCountCache] = useState<{ [key: string]: number }>({});
-
-  // Add page size options
+  // Page size options
   const pageSizeOptions = [10, 25, 50, 100];
-
-  // Add loading state for total count
-  const [isLoadingCount, setIsLoadingCount] = useState(false);
 
   // Add column visibility state
   const [visibleColumns, setVisibleColumns] = useState({
@@ -161,7 +155,7 @@ export default function ControlSystemAnalyticsPage() {
     setFilterSpecificFaultType("all");
     setMinTripCount(1);
     setCurrentPage(1);
-    loadData(true);
+    loadPageData(1);
   };
 
   // Column definitions
@@ -210,48 +204,83 @@ export default function ControlSystemAnalyticsPage() {
     return `${filterRegion}-${filterDistrict}-${dateRange}-${outageType}-${filterFaultType}-${user?.role}-${user?.region}-${user?.district}`;
   }, [filterRegion, filterDistrict, dateRange, outageType, filterFaultType, user]);
 
-  // Replace the loadData function
-  const loadData = useCallback(async (resetPagination = false) => {
-    setIsLoading(true);
+  // Server-side data loading function
+  const loadPageData = useCallback(async (page: number = currentPage, resetPagination = false) => {
+    setIsLoadingPage(true);
+    
     try {
       // Build query params
       const params = new URLSearchParams();
+      
+      // Role-based filtering
       if (user?.role === 'regional_engineer' || user?.role === 'regional_general_manager') {
         params.append('regionId', user.regionId);
       } else if (user?.role === 'district_engineer' || user?.role === 'district_manager' || user?.role === 'technician') {
         params.append('districtId', user.districtId);
       }
+      
+      // Apply filters
       if (filterRegion && filterRegion !== "all") params.append('regionId', filterRegion);
       if (filterDistrict && filterDistrict !== "all") params.append('districtId', filterDistrict);
       if (startDate && endDate) {
         params.append('startDate', startDate.toISOString());
         params.append('endDate', endDate.toISOString());
       }
+      if (outageType && outageType !== "all") params.append('outageType', outageType);
+      if (filterFaultType && filterFaultType !== "all") params.append('faultType', filterFaultType);
+      if (filterSpecificFaultType && filterSpecificFaultType !== "all") params.append('specificFaultType', filterSpecificFaultType);
+      
+      // Sorting
       params.append('sort', sortField);
       params.append('order', sortDirection);
+      
+      // Server-side pagination parameters
+      const offset = (page - 1) * pageSize;
       params.append('limit', pageSize.toString());
-      params.append('offset', ((currentPage - 1) * pageSize).toString());
-
-      // Get total count
+      params.append('offset', offset.toString());
+      
+      // Get total count first
       const countParams = new URLSearchParams(params);
       countParams.append('countOnly', 'true');
+      
+      console.log('[ControlSystemAnalyticsPage] Getting count with params:', countParams.toString());
       const countRes = await apiRequest(`/api/controlOutages?${countParams.toString()}`);
-      setTotalItems(countRes.count || 0);
-
-      // Fetch data
+      const totalCount = countRes.total || 0;
+      
+      setTotalItems(totalCount);
+      
+      // Fetch page data
+      console.log('[ControlSystemAnalyticsPage] Fetching page data with params:', params.toString());
       const res = await apiRequest(`/api/controlOutages?${params.toString()}`);
-      setPaginatedOutages(res);
-      setHasMore(res.length === pageSize);
+      
+      // Handle response structure (could be array or object with data property)
+      const pageData = res.data || res || [];
+      setCurrentPageData(pageData);
+      
+      // Update pagination state
+      setHasNextPage(offset + pageSize < totalCount);
+      setHasPreviousPage(offset > 0);
+      
+      console.log('[ControlSystemAnalyticsPage] Page data loaded:', {
+        page,
+        pageSize,
+        totalCount,
+        returnedRecords: pageData.length,
+        hasNextPage: offset + pageSize < totalCount,
+        hasPreviousPage: offset > 0
+      });
+      
     } catch (error) {
-      console.error('Failed to load outages:', error);
+      console.error('[ControlSystemAnalyticsPage] Failed to load page data:', error);
     } finally {
-      setIsLoading(false);
+      setIsLoadingPage(false);
     }
-  }, [user, filterRegion, filterDistrict, startDate, endDate, sortField, sortDirection, pageSize, currentPage]);
+  }, [user, filterRegion, filterDistrict, startDate, endDate, outageType, filterFaultType, filterSpecificFaultType, sortField, sortDirection, pageSize, currentPage]);
 
   // Update the effect to reload data when filters change
   useEffect(() => {
-    loadData(true);
+    setCurrentPage(1); // Reset to first page when filters change
+    loadPageData(1);
   }, [
     filterRegion,
     filterDistrict,
@@ -270,20 +299,32 @@ export default function ControlSystemAnalyticsPage() {
     sortDirection,
     pageSize
   ]);
+  
+  // Load page data when page changes
+  useEffect(() => {
+    if (isAuthenticated && user) {
+      loadPageData(currentPage);
+    }
+  }, [currentPage]);
+  
+  // Load initial data when component mounts
+  useEffect(() => {
+    if (isAuthenticated && user) {
+      loadPageData(1);
+    }
+  }, [isAuthenticated, user]);
 
   // Load next page
   const loadNextPage = () => {
-    if (hasMore) {
+    if (hasNextPage) {
       setCurrentPage(prev => prev + 1);
-      loadData();
     }
   };
 
   // Load previous page
   const loadPreviousPage = () => {
-    if (currentPage > 1) {
+    if (hasPreviousPage) {
       setCurrentPage(prev => prev - 1);
-      loadData(true);
     }
   };
 
@@ -939,22 +980,46 @@ export default function ControlSystemAnalyticsPage() {
     }
   };
 
-  // Update the renderTable function to use the total count from filteredOutages
+  // Update the renderTable function to use server-side data
   const renderTable = () => {
-    // Get the filtered and sorted data
-    const tableData = getSortedAndFilteredData();
-    const totalCount = filteredOutages.length;
+    // Use server-side data directly
+    const tableData = currentPageData;
+    const totalCount = totalItems;
 
     return (
       <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <Input
-              placeholder="Search outages..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="max-w-sm"
-            />
+                    <div className="flex items-center justify-between">
+              <div className="flex items-center gap-4">
+                <Input
+                  placeholder="Search outages..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="max-w-sm"
+                />
+                
+                {/* Page Size Selector */}
+                <div className="flex items-center gap-2">
+                  <Label htmlFor="pageSize" className="text-sm">Page Size:</Label>
+                  <Select
+                    value={pageSize.toString()}
+                    onValueChange={(value) => {
+                      setPageSize(Number(value));
+                      setCurrentPage(1);
+                      loadPageData(1);
+                    }}
+                  >
+                    <SelectTrigger className="w-[80px]">
+                      <SelectValue placeholder={pageSize} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {pageSizeOptions.map(size => (
+                        <SelectItem key={size} value={size.toString()}>
+                          {size}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" className="flex items-center gap-2">
@@ -1214,12 +1279,12 @@ export default function ControlSystemAnalyticsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {isLoading ? (
+              {isLoadingPage ? (
                 <TableRow>
                   <TableCell colSpan={Object.values(visibleColumns).filter(Boolean).length} className="h-24 text-center">
                     <div className="flex items-center justify-center gap-2">
                       <Loader2 className="h-4 w-4 animate-spin" />
-                      Loading data...
+                      Loading page data...
                     </div>
                   </TableCell>
                 </TableRow>
@@ -1384,16 +1449,16 @@ export default function ControlSystemAnalyticsPage() {
         </div>
         
         {/* Update pagination controls */}
-        {totalCount > 0 && (
+        {totalItems > 0 && (
           <div className="flex items-center justify-between px-4 py-3 border-t">
             <div className="flex-1 text-sm text-muted-foreground">
-              {isLoadingCount ? (
+              {isLoadingPage ? (
                 <div className="flex items-center gap-2">
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Loading total count...
+                  Loading page data...
                 </div>
               ) : (
-                `Showing ${((currentPage - 1) * pageSize) + 1} to ${Math.min(currentPage * pageSize, totalCount)} of ${totalCount} results`
+                `Showing ${((currentPage - 1) * pageSize) + 1} to ${Math.min(currentPage * pageSize, totalItems)} of ${totalItems} results`
               )}
             </div>
             <div className="flex items-center space-x-2">
@@ -1401,7 +1466,7 @@ export default function ControlSystemAnalyticsPage() {
                 variant="outline"
                 size="sm"
                 onClick={loadPreviousPage}
-                disabled={currentPage === 1 || isLoading}
+                disabled={!hasPreviousPage || isLoadingPage}
               >
                 Previous
               </Button>
@@ -1409,7 +1474,7 @@ export default function ControlSystemAnalyticsPage() {
                 variant="outline"
                 size="sm"
                 onClick={loadNextPage}
-                disabled={currentPage * pageSize >= totalCount || isLoading}
+                disabled={!hasNextPage || isLoadingPage}
               >
                 Next
               </Button>
@@ -1468,7 +1533,7 @@ export default function ControlSystemAnalyticsPage() {
     const newDistrict = value === 'all' ? undefined : value;
     setFilterDistrict(newDistrict);
     // Force a data reload
-    loadData(true);
+    loadPageData(1);
   };
 
   return (
@@ -2005,32 +2070,8 @@ export default function ControlSystemAnalyticsPage() {
 
             {/* Table Section */}
             <div className="space-y-6">
-              <div className="flex items-center justify-between">
+                            <div className="flex items-center justify-between">
                 <h2 className="text-2xl font-bold">Outage Details Table</h2>
-                <div className="flex items-center gap-4">
-                  <div className="flex items-center gap-2">
-                    <Label htmlFor="pageSize">Rows per page:</Label>
-                    <Select
-                      value={pageSize.toString()}
-                      onValueChange={(value) => {
-                        setPageSize(Number(value));
-                        setCurrentPage(1);
-                        loadData(true);
-                      }}
-                    >
-                      <SelectTrigger className="w-[100px]">
-                        <SelectValue placeholder="Select" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {pageSizeOptions.map(size => (
-                          <SelectItem key={size} value={size.toString()}>
-                            {size}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
               </div>
               {renderTable()}
             </div>

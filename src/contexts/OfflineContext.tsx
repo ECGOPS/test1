@@ -34,11 +34,12 @@ interface OfflineContextType {
   
   // Sync actions
   startSync: () => Promise<void>;
+  syncVITData: () => Promise<void>;
   getOfflineInspections: () => Promise<OfflineInspection[]>;
   getOfflinePhotos: (inspectionId: string) => Promise<OfflinePhoto[]>;
   
   // Utility functions
-  checkOnlineStatus: () => boolean;
+  checkOnlineStatus: () => Promise<boolean>;
   getSyncStats: () => Promise<void>;
   forceSetOnlineStatus: (status: boolean) => void;
   toggleNetworkCheck: () => boolean;
@@ -187,6 +188,20 @@ export const OfflineProvider: React.FC<OfflineProviderProps> = ({ children }) =>
           // Auto-sync when coming back online
           if (pendingInspections > 0 || pendingPhotos > 0) {
             startSync();
+          }
+          
+          // Also trigger VIT sync if there are pending VIT assets
+          try {
+            const { VITSyncService } = await import('@/services/VITSyncService');
+            const vitSyncService = VITSyncService.getInstance();
+            const pendingVITAssets = await vitSyncService.getPendingVITAssets();
+            if (pendingVITAssets.length > 0) {
+              console.log('[OfflineContext] Found pending VIT assets, triggering VIT sync...');
+              vitSyncService.syncAllVITData();
+            }
+          } catch (error) {
+            console.warn('[OfflineContext] Failed to trigger VIT sync:', error);
+            // Don't fail the network check if VIT sync fails
           }
           
           // Preload feeder data for offline use (only when actually online)
@@ -905,6 +920,33 @@ export const OfflineProvider: React.FC<OfflineProviderProps> = ({ children }) =>
     }
   }, []);
 
+  // Manual sync functions
+  const syncVITData = useCallback(async () => {
+    if (!isInitialized) {
+      console.log('[OfflineContext] Skipping syncVITData - not initialized yet');
+      return;
+    }
+
+    try {
+      console.log('[OfflineContext] Starting manual VIT sync...');
+      const { VITSyncService } = await import('@/services/VITSyncService');
+      const vitSyncService = VITSyncService.getInstance();
+      const pendingVITAssets = await vitSyncService.getPendingVITAssets();
+      console.log('[OfflineContext] Found', pendingVITAssets.length, 'pending VIT assets to sync.');
+
+      if (pendingVITAssets.length === 0) {
+        console.log('[OfflineContext] No pending VIT assets to sync.');
+        return;
+      }
+
+      await vitSyncService.syncAllVITData();
+      console.log('[OfflineContext] Manual VIT sync completed.');
+      await getSyncStats(); // Update stats after sync
+    } catch (error) {
+      console.error('[OfflineContext] Failed to perform manual VIT sync:', error);
+    }
+  }, [isInitialized, getSyncStats]);
+
   // Context value
   const value: OfflineContextType = {
     isInitialized,
@@ -919,6 +961,7 @@ export const OfflineProvider: React.FC<OfflineProviderProps> = ({ children }) =>
     saveInspectionOffline,
     savePhotoOffline,
     startSync,
+    syncVITData,
     getOfflineInspections,
     getOfflinePhotos,
     checkOnlineStatus,

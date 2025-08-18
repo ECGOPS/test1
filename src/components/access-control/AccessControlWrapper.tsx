@@ -192,7 +192,7 @@ export function AccessControlWrapper({
             }
 
             // Check edit permission
-            if (!permissionService.canUpdateFeature(user?.role || null, 'inspection_management')) {
+            if (!permissionService.canUpdateFeature(user?.role || null, 'substation_inspection')) {
               console.log('Access denied: Cannot edit inspection');
               toast.error("You don't have permission to edit this inspection");
               setIsAuthorized(false);

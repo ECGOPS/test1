@@ -25,12 +25,13 @@ export default function FaultListPage() {
   const [error, setError] = useState<string | null>(null);
   const permissionService = PermissionService.getInstance();
 
-  // Pagination state
+  // Server-side pagination state
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [totalItems, setTotalItems] = useState(0);
-  const [lastVisible, setLastVisible] = useState<any>(null);
-  const [hasMore, setHasMore] = useState(true);
+  const [isLoadingPage, setIsLoadingPage] = useState(false);
+  const [hasNextPage, setHasNextPage] = useState(false);
+  const [hasPreviousPage, setHasPreviousPage] = useState(false);
 
   // Filter states
   const [selectedRegion, setSelectedRegion] = useState<string | null>(null);
@@ -47,41 +48,99 @@ export default function FaultListPage() {
     return `${selectedRegion}-${selectedDistrict}-${selectedStatus}-${searchTerm}-${user?.role}-${user?.region}-${user?.district}`;
   }, [selectedRegion, selectedDistrict, selectedStatus, searchTerm, user]);
 
-  // Optimize data loading with pagination and caching
-  const loadData = useCallback(async (resetPagination = false) => {
-    setLoading(true);
+  // Server-side data loading function
+  const loadPageData = useCallback(async (page: number = currentPage) => {
+    setIsLoadingPage(true);
+    setError(null);
+    
     try {
+      console.log('[FaultListPage] Loading page data:', {
+        page,
+        pageSize,
+        selectedRegion,
+        selectedDistrict,
+        selectedStatus,
+        searchTerm,
+        userRole: user?.role
+      });
+
       // Build query params
       const params = new URLSearchParams();
+      
+      // Apply role-based filtering
       if (user?.role === 'regional_engineer' || user?.role === 'regional_general_manager') {
         params.append('regionId', user.regionId);
       } else if (user?.role === 'district_engineer' || user?.role === 'district_manager' || user?.role === 'technician') {
         params.append('districtId', user.districtId);
       }
+      
+      // Apply user-selected filters
       if (selectedRegion) params.append('regionId', selectedRegion);
       if (selectedDistrict) params.append('districtId', selectedDistrict);
       if (selectedStatus) params.append('status', selectedStatus);
+      
+      // Apply search term if provided
+      if (searchTerm) {
+        params.append('search', searchTerm);
+      }
+      
+      // Server-side pagination parameters
+      const offset = (page - 1) * pageSize;
+      params.append('limit', pageSize.toString());
+      params.append('offset', offset.toString());
       params.append('sort', 'occurrenceDate');
       params.append('order', 'desc');
-      params.append('limit', pageSize.toString());
-      params.append('offset', ((currentPage - 1) * pageSize).toString());
 
-      // Get total count
+      // Get total count using the unified faults endpoint
       const countParams = new URLSearchParams(params);
       countParams.append('countOnly', 'true');
+      
+      console.log('[FaultListPage] Getting count with params:', countParams.toString());
+      
       const countRes = await apiRequest(`/api/faults?${countParams.toString()}`);
-      setTotalItems(countRes.count || 0);
+      const totalCount = countRes.total || 0;
+      setTotalItems(totalCount);
 
-      // Fetch data
+      // Fetch page data from the unified faults endpoint
+      console.log('[FaultListPage] Fetching page data with params:', params.toString());
       const res = await apiRequest(`/api/faults?${params.toString()}`);
-      setFaults(res);
-      setHasMore(res.length === pageSize);
+      
+      const pageData = res.data || res || [];
+      setFaults(pageData);
+      
+      // Update pagination state
+      setHasNextPage(offset + pageSize < totalCount);
+      setHasPreviousPage(offset > 0);
+      
+      console.log('[FaultListPage] Page data loaded:', {
+        page,
+        pageSize,
+        totalCount,
+        pageDataCount: pageData.length,
+        hasNextPage: offset + pageSize < totalCount,
+        hasPreviousPage: offset > 0
+      });
+      
     } catch (error) {
+      console.error('[FaultListPage] Failed to load page data:', error);
       setError('Failed to load faults');
+      // Fallback to empty state
+      setFaults([]);
+      setTotalItems(0);
+      setHasNextPage(false);
+      setHasPreviousPage(false);
     } finally {
-      setLoading(false);
+      setIsLoadingPage(false);
     }
-  }, [user, selectedRegion, selectedDistrict, selectedStatus, pageSize, currentPage]);
+  }, [user, selectedRegion, selectedDistrict, selectedStatus, searchTerm, pageSize, currentPage]);
+
+  // Legacy data loading function (kept for compatibility)
+  const loadData = useCallback(async (resetPagination = false) => {
+    if (resetPagination) {
+      setCurrentPage(1);
+    }
+    await loadPageData(resetPagination ? 1 : currentPage);
+  }, [loadPageData, currentPage]);
 
   // Load data on mount and when filters change
   useEffect(() => {
@@ -133,40 +192,36 @@ export default function FaultListPage() {
     }
 
     console.log('[FaultListPage] Calling loadData...');
-    loadData(true);
+    setCurrentPage(1); // Reset to first page when filters change
+    loadPageData(1);
   }, [isAuthenticated, navigate, user, regions, districts, selectedRegion, selectedDistrict, selectedStatus, searchTerm]);
-
-  // Load more data when scrolling
-  const handleLoadMore = useCallback(() => {
-    if (!loading && hasMore) {
-      setCurrentPage(prev => prev + 1);
-      loadData();
+  
+  // Load page data when page changes
+  useEffect(() => {
+    if (isAuthenticated && user) {
+      loadPageData(currentPage);
     }
-  }, [loading, hasMore, loadData]);
+  }, [currentPage, isAuthenticated, user]);
+  
+  // Load initial data when component mounts
+  useEffect(() => {
+    if (isAuthenticated && user) {
+      loadPageData(1);
+    }
+  }, [isAuthenticated, user]);
 
-  // Optimize filtering with useMemo
+  // Handle page size change
+  const handlePageSizeChange = useCallback((newPageSize: number) => {
+    setPageSize(newPageSize);
+    setCurrentPage(1);
+    loadPageData(1);
+  }, [loadPageData]);
+
+  // Use server-side filtered data directly
   const filteredFaults = useMemo(() => {
-    if (!searchTerm) return faults;
-    
-    return faults.filter(fault => {
-      const isOP5 = 'substationName' in fault;
-      if (isOP5) {
-        const op5Fault = fault as OP5Fault;
-        return (
-          op5Fault.faultType.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          op5Fault.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          op5Fault.substationName.toLowerCase().includes(searchTerm.toLowerCase())
-        );
-      } else {
-        const controlOutage = fault as ControlSystemOutage;
-        return (
-          controlOutage.faultType.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          (controlOutage.reason || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-          (controlOutage.areaAffected || '').toLowerCase().includes(searchTerm.toLowerCase())
-        );
-      }
-    });
-  }, [faults, searchTerm]);
+    // Server-side search is already applied, so just return the faults
+    return faults;
+  }, [faults]);
 
   const handleCreateFault = () => {
     if (user && !permissionService.canAccessFeature(user.role, 'fault_reporting')) {
@@ -206,9 +261,32 @@ export default function FaultListPage() {
               </p>
             </div>
             {canManageFaults && (
-              <Button onClick={handleCreateFault}>Report New Fault</Button>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() => loadPageData(currentPage)}
+                  disabled={isLoadingPage}
+                >
+                  {isLoadingPage ? (
+                    <div className="h-4 w-4 animate-spin rounded-full border-2 border-gray-300 border-t-blue-600"></div>
+                  ) : (
+                    'Refresh'
+                  )}
+                </Button>
+                <Button onClick={handleCreateFault}>Report New Fault</Button>
+              </div>
             )}
           </div>
+
+          {/* Loading Overlay */}
+          {isLoadingPage && (
+            <div className="absolute inset-0 bg-background/80 backdrop-blur-sm z-10 flex items-center justify-center">
+              <div className="text-center space-y-2">
+                <div className="h-8 w-8 animate-spin rounded-full border-2 border-gray-300 border-t-blue-600 mx-auto"></div>
+                <div className="text-sm text-muted-foreground">Loading faults...</div>
+              </div>
+            </div>
+          )}
 
           {/* Filters */}
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -303,13 +381,52 @@ export default function FaultListPage() {
                 placeholder="Search faults..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    setCurrentPage(1);
+                    loadPageData(1);
+                  }
+                }}
               />
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setCurrentPage(1);
+                  loadPageData(1);
+                }}
+              >
+                Search
+              </Button>
             </div>
           </div>
 
           {/* Faults List */}
           <div className="grid grid-cols-1 gap-4">
-            {filteredFaults.map((fault) => {
+            {isLoadingPage ? (
+              // Loading skeleton
+              Array.from({ length: pageSize }).map((_, index) => (
+                <Card key={`skeleton-${index}`} className="animate-pulse">
+                  <CardContent className="p-6">
+                    <div className="flex justify-between items-start">
+                      <div className="space-y-3 flex-1">
+                        <div className="flex items-center gap-2">
+                          <div className="h-5 w-16 bg-gray-200 rounded"></div>
+                          <div className="h-4 w-24 bg-gray-200 rounded"></div>
+                        </div>
+                        <div className="h-5 w-3/4 bg-gray-200 rounded"></div>
+                        <div className="h-4 w-1/2 bg-gray-200 rounded"></div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <div className="h-8 w-8 bg-gray-200 rounded-full"></div>
+                        <div className="h-4 w-20 bg-gray-200 rounded"></div>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))
+            ) : filteredFaults.length > 0 ? (
+              filteredFaults.map((fault) => {
               const isOP5 = 'substationName' in fault;
               const op5Fault = isOP5 ? fault as OP5Fault : null;
               const controlOutage = !isOP5 ? fault as ControlSystemOutage : null;
@@ -346,7 +463,26 @@ export default function FaultListPage() {
                   </CardContent>
                 </Card>
               );
-            })}
+            })) : (
+              // No faults found
+              <Card className="text-center py-8">
+                <CardContent>
+                  <div className="text-muted-foreground">
+                    {error ? (
+                      <div className="space-y-2">
+                        <div className="text-red-500 font-medium">Error loading faults</div>
+                        <div className="text-sm">{error}</div>
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        <div className="text-lg font-medium">No faults found</div>
+                        <div className="text-sm">Try adjusting your filters or search terms</div>
+                      </div>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
           </div>
 
           {/* Pagination Controls */}
@@ -355,7 +491,7 @@ export default function FaultListPage() {
               <Label>Page Size:</Label>
               <Select
                 value={pageSize.toString()}
-                onValueChange={(value) => setPageSize(parseInt(value))}
+                onValueChange={(value) => handlePageSizeChange(parseInt(value))}
               >
                 <SelectTrigger className="w-[100px]">
                   <SelectValue />
@@ -364,6 +500,7 @@ export default function FaultListPage() {
                   <SelectItem value="10">10</SelectItem>
                   <SelectItem value="20">20</SelectItem>
                   <SelectItem value="50">50</SelectItem>
+                  <SelectItem value="100">100</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -372,17 +509,24 @@ export default function FaultListPage() {
               <Button
                 variant="outline"
                 onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                disabled={currentPage === 1}
+                disabled={!hasPreviousPage || isLoadingPage}
               >
                 Previous
               </Button>
               <span className="text-sm">
-                Page {currentPage} of {Math.ceil(totalItems / pageSize)}
+                {isLoadingPage ? (
+                  <div className="flex items-center gap-2">
+                    <div className="h-4 w-4 animate-spin rounded-full border-2 border-gray-300 border-t-blue-600"></div>
+                    Loading...
+                  </div>
+                ) : (
+                  `Page ${currentPage} of ${Math.ceil(totalItems / pageSize)}`
+                )}
               </span>
               <Button
                 variant="outline"
                 onClick={() => setCurrentPage(prev => Math.min(Math.ceil(totalItems / pageSize), prev + 1))}
-                disabled={currentPage >= Math.ceil(totalItems / pageSize)}
+                disabled={!hasNextPage || isLoadingPage}
               >
                 Next
               </Button>

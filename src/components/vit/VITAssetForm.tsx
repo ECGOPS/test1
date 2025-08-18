@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useData } from "@/contexts/DataContext";
 import { useAzureADAuth } from "@/contexts/AzureADAuthContext";
+import { useOffline } from "@/contexts/OfflineContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -24,6 +25,7 @@ import { LocationMap } from "./LocationMap";
 import { FeederService } from "@/services/FeederService";
 import { apiRequest } from '@/lib/api';
 import { PhotoService } from "@/services/PhotoService";
+import { VITOfflineService } from '@/services/VITOfflineService';
 
 interface VITAssetFormProps {
   asset?: VITAsset;
@@ -46,6 +48,7 @@ interface FeederInfo {
 export function VITAssetForm({ asset, onSubmit, onCancel }: VITAssetFormProps) {
   const { regions, districts } = useData();
   const { user } = useAzureADAuth();
+  const { savePhotoOffline } = useOffline();
   const navigate = useNavigate();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGettingLocation, setIsGettingLocation] = useState(false);
@@ -565,6 +568,15 @@ export function VITAssetForm({ asset, onSubmit, onCancel }: VITAssetFormProps) {
       return;
     }
     
+    // Check network status
+    const isOnline = navigator.onLine;
+    console.log("Network status:", isOnline ? "Online" : "Offline");
+    
+    if (!isOnline) {
+      console.log("Device is offline, will save data locally");
+      toast.info("Device is offline. Data will be saved locally and synced when connection is restored.");
+    }
+    
     setIsSubmitting(true);
     
     try {
@@ -578,16 +590,29 @@ export function VITAssetForm({ asset, onSubmit, onCancel }: VITAssetFormProps) {
         // For new assets, we need to upload the photo to blob storage first
         const tempPhotoData = capturedImage || photoUrl;
         if (tempPhotoData && tempPhotoData.startsWith('data:image/')) {
-          // Generate a temporary ID for the upload
-          const tempAssetId = `temp-${Date.now()}`;
-          const photoService = PhotoService.getInstance();
-          const uploadResult = await photoService.uploadPhoto(tempPhotoData, tempAssetId, 'vit-asset');
-          if (uploadResult.success && uploadResult.url) {
-            finalPhotoUrl = uploadResult.url;
-            toast.success('Photo uploaded to cloud storage!');
+          // Check if we're online before attempting photo upload
+          if (navigator.onLine) {
+            try {
+              // Generate a temporary ID for the upload
+              const tempAssetId = `temp-${Date.now()}`;
+              const photoService = PhotoService.getInstance();
+              const uploadResult = await photoService.uploadPhoto(tempPhotoData, tempAssetId, 'vit-asset');
+              if (uploadResult.success && uploadResult.url) {
+                finalPhotoUrl = uploadResult.url;
+                toast.success('Photo uploaded to cloud storage!');
+              } else {
+                toast.error('Failed to upload photo to cloud storage');
+                return;
+              }
+            } catch (error) {
+              console.error('Photo upload failed, will save offline with base64:', error);
+              // If photo upload fails, keep the base64 data for offline storage
+              finalPhotoUrl = tempPhotoData;
+            }
           } else {
-            toast.error('Failed to upload photo to cloud storage');
-            return;
+            // Device is offline, keep the base64 data for offline storage
+            console.log('Device is offline, storing photo as base64 for offline save');
+            finalPhotoUrl = tempPhotoData;
           }
         }
       }
@@ -625,30 +650,29 @@ export function VITAssetForm({ asset, onSubmit, onCancel }: VITAssetFormProps) {
         const isOnline = navigator.onLine;
         
         if (isOnline) {
-          await apiRequest('/api/vitAssets', {
-            method: 'POST',
-            body: JSON.stringify(assetData),
-          });
-          toast.success("Asset added successfully");
+          try {
+            const result = await apiRequest('/api/vitAssets', {
+              method: 'POST',
+              body: JSON.stringify(assetData),
+            });
+            toast.success("Asset added successfully");
+            
+            // Dispatch event for online asset added
+            window.dispatchEvent(new CustomEvent('assetAdded', {
+              detail: {
+                type: 'vit',
+                asset: { ...assetData, id: result.id || result._id },
+                status: 'success'
+              }
+            }));
+          } catch (error) {
+            console.error("API call failed, falling back to offline save:", error);
+            // Fall back to offline save if API fails
+            await handleOfflineSave(assetData);
+          }
         } else {
-          // Save offline and dispatch event
-          const offlineAsset = await apiRequest('/api/vitAssets', {
-            method: 'POST',
-            body: JSON.stringify(assetData),
-          });
-          // Dispatch custom event for offline asset
-          window.dispatchEvent(new CustomEvent('assetAdded', {
-            detail: {
-              type: 'vit',
-              asset: {
-                ...assetData,
-                id: offlineAsset.id, // Assuming the API returns the created asset with an ID
-                syncStatus: 'created'
-              },
-              status: 'success'
-            }
-          }));
-          toast.success("Asset saved offline. It will be synced when internet connection is restored.");
+          // Device is offline, save locally
+          await handleOfflineSave(assetData);
         }
       }
       
@@ -672,6 +696,63 @@ export function VITAssetForm({ asset, onSubmit, onCancel }: VITAssetFormProps) {
       toast.error("Failed to save asset. Please try again.");
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  // Handle offline save for VIT assets
+  const handleOfflineSave = async (assetData: any) => {
+    try {
+      console.log("Saving VIT asset offline...");
+      console.log("Asset data:", assetData);
+      
+      // Use the new VIT offline service
+      const vitOfflineService = VITOfflineService.getInstance();
+      const offlineId = await vitOfflineService.saveAssetOffline(assetData);
+      
+      console.log("Asset saved to offline storage successfully with ID:", offlineId);
+
+      // Dispatch event for offline asset added
+      window.dispatchEvent(new CustomEvent('assetAdded', {
+        detail: {
+          type: 'vit',
+          asset: { ...assetData, id: offlineId },
+          status: 'offline'
+        }
+      }));
+
+      // If there's a photo, also save it to offline photo storage
+      if (assetData.photoUrl && assetData.photoUrl.startsWith('data:image/')) {
+        try {
+          console.log("Saving photo to offline storage...");
+          // Save photo to offline storage using offline context
+          await savePhotoOffline(
+            offlineId,
+            assetData.photoUrl,
+            `vit-asset-${offlineId}.jpg`,
+            'before',
+            'image/jpeg'
+          );
+          console.log('Photo saved to offline storage');
+        } catch (photoError) {
+          console.error('Failed to save photo offline:', photoError);
+          // Don't fail the asset save if photo save fails
+        }
+      } else {
+        console.log("No photo to save offline");
+      }
+
+      toast.success("Asset saved offline. It will be synced when internet connection is restored.");
+      console.log("VIT asset saved offline successfully:", offlineId);
+      
+    } catch (error) {
+      console.error("Error saving VIT asset offline:", error);
+      console.error("Error details:", {
+        message: error.message,
+        stack: error.stack,
+        name: error.name
+      });
+      toast.error("Failed to save asset offline. Please try again.");
+      throw error;
     }
   };
   

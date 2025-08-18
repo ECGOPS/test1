@@ -44,16 +44,16 @@ export class PermissionService {
     'sms_notification_delete': ['regional_engineer', 'project_engineer', 'regional_general_manager', 'global_engineer', 'system_admin'],
     
     'inspection_management': ['technician', 'district_engineer', 'district_manager', 'regional_engineer', 'project_engineer', 'regional_general_manager', 'global_engineer', 'system_admin'],
-    'inspection_management_update': ['district_engineer', 'district_manager', 'regional_engineer', 'project_engineer', 'regional_general_manager', 'global_engineer', 'system_admin'],
-    'inspection_management_delete': ['regional_engineer', 'project_engineer', 'regional_general_manager', 'global_engineer', 'system_admin'],
+    'inspection_management_update': ['technician', 'district_engineer', 'district_manager', 'regional_engineer', 'project_engineer', 'regional_general_manager', 'global_engineer', 'system_admin'],
+    'inspection_management_delete': ['technician', 'district_engineer', 'district_manager', 'regional_engineer', 'project_engineer', 'regional_general_manager', 'global_engineer', 'system_admin'],
     
     'load_monitoring': ['technician', 'district_engineer', 'district_manager', 'regional_engineer', 'project_engineer', 'regional_general_manager', 'global_engineer', 'system_admin'],
     'load_monitoring_update': ['technician', 'district_engineer', 'district_manager', 'regional_engineer', 'project_engineer', 'regional_general_manager', 'global_engineer', 'system_admin'],
     'load_monitoring_delete': ['district_engineer', 'district_manager', 'regional_engineer', 'project_engineer', 'regional_general_manager', 'global_engineer', 'system_admin'],
     
     'substation_inspection': ['technician', 'district_engineer', 'district_manager', 'regional_engineer', 'project_engineer', 'regional_general_manager', 'global_engineer', 'system_admin'],
-    'substation_inspection_update': ['district_engineer', 'district_manager', 'regional_engineer', 'project_engineer', 'regional_general_manager', 'global_engineer', 'system_admin'],
-    'substation_inspection_delete': ['regional_engineer', 'project_engineer', 'regional_general_manager', 'global_engineer', 'system_admin'],
+    'substation_inspection_update': ['technician', 'district_engineer', 'district_manager', 'regional_engineer', 'project_engineer', 'regional_general_manager', 'global_engineer', 'system_admin'],
+    'substation_inspection_delete': ['technician', 'district_engineer', 'district_manager', 'regional_engineer', 'project_engineer', 'regional_general_manager', 'global_engineer', 'system_admin'],
     
     'vit_inspection': ['technician', 'district_engineer', 'district_manager', 'regional_engineer', 'project_engineer', 'regional_general_manager', 'global_engineer', 'system_admin'],
     'vit_inspection_update': ['district_engineer', 'district_manager', 'regional_engineer', 'project_engineer', 'regional_general_manager', 'global_engineer', 'system_admin'],

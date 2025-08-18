@@ -19,7 +19,7 @@ import { Loader2, MapPin, Camera, Upload, X } from "lucide-react";
 import { VITInspectionChecklist, VITAsset, YesNoOption, GoodBadOption } from "@/lib/types";
 import { showNotification, showServiceWorkerNotification } from '@/utils/notifications';
 import { apiRequest } from '@/lib/api';
-import { OfflineStorageService } from "@/services/OfflineStorageService";
+import { VITOfflineService } from '@/services/VITOfflineService';
 import { VITSyncService } from "@/services/VITSyncService";
 import LoggingService from "@/services/LoggingService";
 
@@ -77,22 +77,22 @@ export function VITInspectionForm({ inspection, onClose, onSuccess }: VITInspect
   const [silicaGelCondition, setSilicaGelCondition] = useState<GoodBadOption>(inspection?.silicaGelCondition || "Good");
   const [correctLabelling, setCorrectLabelling] = useState<YesNoOption>(inspection?.correctLabelling || "No");
 
-  const offlineStorage = OfflineStorageService.getInstance();
+  const vitOfflineService = VITOfflineService.getInstance();
   const vitSyncService = VITSyncService.getInstance();
 
   // Load offline assets
   useEffect(() => {
     const loadOfflineAssets = async () => {
       try {
-        const pendingAssets = await vitSyncService.getPendingVITAssets();
-        setOfflineAssets(pendingAssets);
+        const pendingAssets = await vitOfflineService.getPendingAssets();
+        setOfflineAssets(pendingAssets.map(item => ({ ...item.asset, id: item.key })));
       } catch (error) {
         console.error('Error loading offline assets:', error);
       }
     };
 
     loadOfflineAssets();
-  }, []);
+  }, [vitOfflineService]);
 
   // Update selected asset when asset ID changes
   useEffect(() => {
@@ -178,14 +178,36 @@ export function VITInspectionForm({ inspection, onClose, onSuccess }: VITInspect
         });
       } else {
         // Create new inspection
-        await apiRequest('/api/vitInspections', {
-          method: 'POST',
-          body: JSON.stringify(inspectionData),
-        });
-        toast({
-          title: "Success",
-          description: "Inspection created successfully",
-        });
+        const isOnline = navigator.onLine;
+        
+        if (isOnline) {
+          try {
+            const result = await apiRequest('/api/vitInspections', {
+              method: 'POST',
+              body: JSON.stringify(inspectionData),
+            });
+            toast({
+              title: "Success",
+              description: "Inspection created successfully",
+            });
+            
+            // Dispatch event for online inspection added
+            window.dispatchEvent(new CustomEvent('inspectionAdded', {
+              detail: {
+                type: 'vit',
+                inspection: { ...inspectionData, id: result.id || result._id },
+                status: 'success'
+              }
+            }));
+          } catch (error) {
+            console.error("API call failed, falling back to offline save:", error);
+            // Fall back to offline save if API fails
+            await handleOfflineSave(inspectionData);
+          }
+        } else {
+          // Device is offline, save locally
+          await handleOfflineSave(inspectionData);
+        }
       }
 
       if (onClose) {
@@ -203,6 +225,41 @@ export function VITInspectionForm({ inspection, onClose, onSuccess }: VITInspect
       });
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  // Handle offline save for VIT inspections
+  const handleOfflineSave = async (inspectionData: any) => {
+    try {
+      console.log("Saving VIT inspection offline...");
+      
+      // Use VITOfflineService to save inspection offline
+      const offlineId = await vitOfflineService.saveInspectionOffline(inspectionData);
+      
+      console.log("VIT inspection saved offline:", offlineId);
+      
+      // Dispatch event for offline inspection added
+      window.dispatchEvent(new CustomEvent('inspectionAdded', {
+        detail: {
+          type: 'vit',
+          inspection: { ...inspectionData, id: offlineId },
+          status: 'offline'
+        }
+      }));
+      
+      toast({
+        title: "Saved Offline",
+        description: "Inspection saved offline. It will be synced when internet connection is restored.",
+      });
+      
+    } catch (error) {
+      console.error("Error saving VIT inspection offline:", error);
+      toast({
+        title: "Error",
+        description: "Failed to save inspection offline. Please try again.",
+        variant: "destructive",
+      });
+      throw error;
     }
   };
 

@@ -19,6 +19,8 @@ import { format, isWithinInterval, isSameDay, isSameMonth, isSameYear } from "da
 import { BroadcastMessage } from "@/components/dashboard/BroadcastMessage";
 import { BroadcastMessageForm } from "@/components/dashboard/BroadcastMessageForm";
 import { AudioPlayer } from "@/components/dashboard/AudioPlayer";
+import { apiRequest } from "@/lib/api";
+import { toast } from "@/components/ui/sonner";
 
 interface FilterBarProps {
   setFilterRegion: (region: string | undefined) => void;
@@ -81,6 +83,16 @@ export default function DashboardPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(12); // Show 12 items per page (3x4 grid)
   const [activeTab, setActiveTab] = useState<"all" | "op5" | "control">("all");
+  
+  // Server-side pagination state
+  const [isLoadingPage, setIsLoadingPage] = useState(false);
+  const [totalItems, setTotalItems] = useState(0);
+  const [hasNextPage, setHasNextPage] = useState(false);
+  const [hasPreviousPage, setHasPreviousPage] = useState(false);
+  const [currentPageData, setCurrentPageData] = useState<{op5Faults: OP5Fault[], controlOutages: ControlSystemOutage[]}>({
+    op5Faults: [],
+    controlOutages: []
+  });
   
   // Set initial filter values based on user role
   useEffect(() => {
@@ -155,7 +167,10 @@ export default function DashboardPage() {
       selectedYear
     });
     }
-    loadFaults();
+    // Reset to first page when filters change
+    setCurrentPage(1);
+    // Load page data with server-side pagination
+    loadPageData(1);
   }, [
     filterRegion, 
     filterDistrict, 
@@ -166,8 +181,7 @@ export default function DashboardPage() {
     selectedDay,
     selectedMonth,
     selectedMonthYear,
-    selectedYear,
-    getFilteredFaults
+    selectedYear
   ]);
   
   // Add effect to reload faults when context data changes
@@ -181,9 +195,144 @@ export default function DashboardPage() {
       controlSystemOutages: controlSystemOutages
     });
     }
-    loadFaults();
-  }, [op5Faults, controlSystemOutages, getFilteredFaults]);
+    // Load initial page data when context data changes
+    loadPageData(1);
+  }, [op5Faults, controlSystemOutages]);
   
+  // Load page data when page changes
+  useEffect(() => {
+    if (isAuthenticated && user) {
+      loadPageData(currentPage);
+    }
+  }, [currentPage]);
+  
+  // Server-side data loading function
+  const loadPageData = async (page: number = currentPage) => {
+    setIsLoadingPage(true);
+    
+    try {
+      // Build query parameters for OP5 faults
+      const op5Params = new URLSearchParams();
+      if (filterRegion) op5Params.append('region', filterRegion);
+      if (filterDistrict) op5Params.append('district', filterDistrict);
+      if (filterStatus !== "all") op5Params.append('status', filterStatus);
+      if (filterFaultType !== "all") op5Params.append('faultType', filterFaultType);
+      
+      // Apply date filters (only send supported filters)
+      if (dateFilterType === "day" && selectedDay) {
+        op5Params.append('date', selectedDay.toISOString().split('T')[0]);
+      } else if (dateFilterType === "month" && selectedMonth !== undefined && selectedMonthYear !== undefined) {
+        op5Params.append('month', new Date(selectedMonthYear, selectedMonth).toISOString().split('T')[0].substring(0, 7));
+      }
+      // Note: fromDate/toDate and year filters not yet supported by backend
+      
+      // Server-side pagination parameters
+      const offset = (page - 1) * pageSize;
+      op5Params.append('limit', pageSize.toString());
+      op5Params.append('offset', offset.toString());
+      op5Params.append('sort', 'occurrenceDate');
+      op5Params.append('order', 'desc');
+      
+      // Build query parameters for control outages
+      const controlParams = new URLSearchParams();
+      if (filterRegion) controlParams.append('region', filterRegion);
+      if (filterDistrict) controlParams.append('district', filterDistrict);
+      if (filterStatus !== "all") controlParams.append('status', filterStatus);
+      if (filterFaultType !== "all") controlParams.append('faultType', filterFaultType);
+      
+      // Apply same date filters (only send supported filters)
+      if (dateFilterType === "day" && selectedDay) {
+        controlParams.append('date', selectedDay.toISOString().split('T')[0]);
+      } else if (dateFilterType === "month" && selectedMonth !== undefined && selectedMonthYear !== undefined) {
+        controlParams.append('month', new Date(selectedMonthYear, selectedMonth).toISOString().split('T')[0].substring(0, 7));
+      }
+      // Note: fromDate/toDate and year filters not yet supported by backend
+      
+      // Server-side pagination parameters
+      controlParams.append('limit', pageSize.toString());
+      controlParams.append('offset', offset.toString());
+      controlParams.append('sort', 'occurrenceDate');
+      controlParams.append('order', 'desc');
+      
+      // Get total counts first
+      const op5CountParams = new URLSearchParams(op5Params);
+      const controlCountParams = new URLSearchParams(controlParams);
+      op5CountParams.append('countOnly', 'true');
+      controlCountParams.append('countOnly', 'true');
+      
+      console.log('[Dashboard] Getting counts with params:', {
+        op5: op5CountParams.toString(),
+        control: controlCountParams.toString()
+      });
+      
+      const [op5CountRes, controlCountRes] = await Promise.all([
+        apiRequest(`/api/op5Faults?${op5CountParams.toString()}`),
+        apiRequest(`/api/controlOutages?${controlCountParams.toString()}`)
+      ]);
+      
+      console.log('[Dashboard] Count responses:', {
+        op5: op5CountRes,
+        control: controlCountRes
+      });
+      
+      const op5Total = op5CountRes.total || 0;
+      const controlTotal = controlCountRes.total || 0;
+      const totalCount = op5Total + controlTotal;
+      
+      setTotalItems(totalCount);
+      
+      // Fetch page data
+      console.log('[Dashboard] Fetching page data with params:', {
+        op5: op5Params.toString(),
+        control: controlParams.toString()
+      });
+      
+      const [op5Res, controlRes] = await Promise.all([
+        apiRequest(`/api/op5Faults?${op5Params.toString()}`),
+        apiRequest(`/api/controlOutages?${controlParams.toString()}`)
+      ]);
+      
+      console.log('[Dashboard] Page data responses:', {
+        op5: op5Res,
+        control: controlRes
+      });
+      
+      const op5Data = op5Res.data || op5Res || [];
+      const controlData = controlRes.data || controlRes || [];
+      
+      // Update current page data
+      setCurrentPageData({
+        op5Faults: op5Data,
+        controlOutages: controlData
+      });
+      
+      // Update pagination state
+      setHasNextPage(offset + pageSize < totalCount);
+      setHasPreviousPage(offset > 0);
+      
+      console.log('[Dashboard] Page data loaded:', {
+        page,
+        pageSize,
+        totalCount,
+        op5Count: op5Data.length,
+        controlCount: controlData.length,
+        hasNextPage: offset + pageSize < totalCount,
+        hasPreviousPage: offset > 0
+      });
+      
+    } catch (error) {
+      console.error('[Dashboard] Error loading page data:', error);
+      toast.error('Failed to load dashboard data');
+      
+      // Fallback to legacy client-side loading
+      console.log('[Dashboard] Falling back to legacy client-side loading');
+      loadFaults();
+    } finally {
+      setIsLoadingPage(false);
+    }
+  };
+  
+  // Legacy client-side filtering function (kept for backward compatibility)
   const loadFaults = () => {
     // Replace console.log statements with conditional logging
     if (!isProduction) {
@@ -295,19 +444,19 @@ export default function DashboardPage() {
     }
     setIsRefreshing(true);
     setTimeout(() => {
-      loadFaults();
+      loadPageData(currentPage);
       setIsRefreshing(false);
     }, 1000);
   };
   
-  // Calculate paginated faults based on active tab
+  // Calculate paginated faults based on active tab using server-side data
   const paginatedFaults = useMemo(() => {
     let filteredFaults: (OP5Fault | ControlSystemOutage)[] = [];
     
     if (activeTab === "all") {
       // For "all" tab, combine both types of faults but ensure uniqueness
       const seenIds = new Set<string>();
-      filteredFaults = [...faults.op5Faults, ...faults.controlOutages].filter(fault => {
+      filteredFaults = [...currentPageData.op5Faults, ...currentPageData.controlOutages].filter(fault => {
         if (seenIds.has(fault.id)) {
           return false;
         }
@@ -316,10 +465,10 @@ export default function DashboardPage() {
       });
     } else if (activeTab === "op5") {
       // For "op5" tab, only show OP5 faults
-      filteredFaults = faults.op5Faults;
+      filteredFaults = currentPageData.op5Faults;
     } else if (activeTab === "control") {
       // For "control" tab, only show control system outages
-      filteredFaults = faults.controlOutages;
+      filteredFaults = currentPageData.controlOutages;
     }
 
     // Apply sorting
@@ -329,27 +478,25 @@ export default function DashboardPage() {
       return dateB - dateA;
     });
 
-    // Calculate pagination
-    const startIndex = (currentPage - 1) * pageSize;
-    const endIndex = startIndex + pageSize;
+    return filteredFaults;
+  }, [activeTab, currentPageData.op5Faults, currentPageData.controlOutages]);
 
-    return filteredFaults.slice(startIndex, endIndex);
-  }, [activeTab, faults.op5Faults, faults.controlOutages, currentPage, pageSize]);
-
-  // Calculate total pages based on active tab
+  // Calculate total pages based on server-side total
   const totalPages = useMemo(() => {
-    const totalItems = activeTab === "all" 
-      ? faults.op5Faults.length + faults.controlOutages.length
-      : activeTab === "op5" 
-        ? faults.op5Faults.length 
-        : faults.controlOutages.length;
     return Math.ceil(totalItems / pageSize);
-  }, [activeTab, faults.op5Faults.length, faults.controlOutages.length, pageSize]);
+  }, [totalItems, pageSize]);
 
   // Reset pagination when tab changes or filters change
   useEffect(() => {
     setCurrentPage(1);
   }, [activeTab, filterRegion, filterDistrict, filterStatus, filterFaultType, dateFilterType, dateRange, selectedDay, selectedMonth, selectedMonthYear, selectedYear]);
+  
+  // Load initial data when component mounts
+  useEffect(() => {
+    if (isAuthenticated && user) {
+      loadPageData(1);
+    }
+  }, [isAuthenticated, user]);
 
   // Add debug logging for pagination
   useEffect(() => {
@@ -359,14 +506,14 @@ export default function DashboardPage() {
       pageSize,
       totalPages,
       activeTab,
-      totalItems: activeTab === "all" 
-        ? faults.op5Faults.length + faults.controlOutages.length 
-        : activeTab === "op5" 
-          ? faults.op5Faults.length 
-          : faults.controlOutages.length
+      totalItems,
+      currentPageData: {
+        op5Count: currentPageData.op5Faults.length,
+        controlCount: currentPageData.controlOutages.length
+      }
     });
     }
-  }, [currentPage, pageSize, totalPages, activeTab, faults]);
+  }, [currentPage, pageSize, totalPages, activeTab, totalItems, currentPageData]);
   
   if (!isAuthenticated) {
     if (!isProduction) {
@@ -377,8 +524,11 @@ export default function DashboardPage() {
   
   if (!isProduction) {
   console.log('[Dashboard] Rendering with faults:', { 
-    op5Count: faults.op5Faults.length,
-    controlCount: faults.controlOutages.length
+    op5Count: currentPageData.op5Faults.length,
+    controlCount: currentPageData.controlOutages.length,
+    totalItems,
+    currentPage,
+    totalPages
   });
   }
   
@@ -395,7 +545,25 @@ export default function DashboardPage() {
             </p>
           </div>
           
-          <div className="flex gap-3">
+          <div className="flex gap-3 items-center">
+            {/* Page Size Selector */}
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-muted-foreground">Page Size:</span>
+              <select
+                value={pageSize}
+                onChange={(e) => {
+                  setPageSize(Number(e.target.value));
+                  setCurrentPage(1); // Reset to first page when changing page size
+                }}
+                className="px-2 py-1 text-sm border rounded-md bg-background"
+              >
+                <option value={6}>6</option>
+                <option value={12}>12</option>
+                <option value={24}>24</option>
+                <option value={48}>48</option>
+              </select>
+            </div>
+            
             <Button variant="outline" size="icon" onClick={handleRefresh} disabled={isRefreshing}>
               <RefreshCw size={16} className={isRefreshing ? "animate-spin" : ""} />
             </Button>
@@ -420,8 +588,8 @@ export default function DashboardPage() {
         
         <div className="space-y-6">
         <StatsOverview 
-          op5Faults={faults.op5Faults} 
-          controlOutages={faults.controlOutages} 
+          op5Faults={currentPageData.op5Faults} 
+          controlOutages={currentPageData.controlOutages} 
             filterRegion={filterRegion}
             filterDistrict={filterDistrict}
         />
@@ -481,7 +649,12 @@ export default function DashboardPage() {
           </TabsList>
           
           <TabsContent value="all">
-            {faults.op5Faults.length === 0 && faults.controlOutages.length === 0 ? (
+            {isLoadingPage ? (
+              <div className="text-center py-12 border rounded-lg bg-muted/20 shadow-sm">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-4"></div>
+                <p className="text-muted-foreground">Loading dashboard data...</p>
+              </div>
+            ) : currentPageData.op5Faults.length === 0 && currentPageData.controlOutages.length === 0 ? (
               <div className="text-center py-12 border rounded-lg bg-muted/20 shadow-sm">
                 <p className="text-muted-foreground">No faults found with the current filters</p>
                 <Button variant="link" onClick={() => {
@@ -510,7 +683,7 @@ export default function DashboardPage() {
               <>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                   {paginatedFaults.map(fault => {
-                    const isOP5Fault = faults.op5Faults.some(f => f.id === fault.id);
+                    const isOP5Fault = currentPageData.op5Faults.some(f => f.id === fault.id);
                     return (
                     <FaultCard 
                         key={`${activeTab}-${fault.id}`} 
@@ -527,17 +700,18 @@ export default function DashboardPage() {
                     <Button
                       variant="outline"
                       onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                      disabled={currentPage === 1}
+                      disabled={currentPage === 1 || isLoadingPage}
                     >
                       Previous
                     </Button>
                     <span className="text-sm">
                       Page {currentPage} of {totalPages}
+                      {isLoadingPage && <span className="ml-2 text-muted-foreground">(Loading...)</span>}
                     </span>
                     <Button
                       variant="outline"
                       onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
-                      disabled={currentPage >= totalPages}
+                      disabled={currentPage >= totalPages || isLoadingPage}
                     >
                       Next
                     </Button>
@@ -548,7 +722,12 @@ export default function DashboardPage() {
           </TabsContent>
           
           <TabsContent value="op5">
-            {faults.op5Faults.length === 0 ? (
+            {isLoadingPage ? (
+              <div className="text-center py-12 border rounded-lg bg-muted/20 shadow-sm">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-4"></div>
+                <p className="text-muted-foreground">Loading OP5 faults...</p>
+              </div>
+            ) : currentPageData.op5Faults.length === 0 ? (
               <div className="text-center py-12 border rounded-lg bg-muted/20 shadow-sm">
                 <p className="text-muted-foreground">No OP5 faults found with the current filters</p>
                 <Button variant="link" onClick={() => {
@@ -584,17 +763,18 @@ export default function DashboardPage() {
                     <Button
                       variant="outline"
                       onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                      disabled={currentPage === 1}
+                      disabled={currentPage === 1 || isLoadingPage}
                     >
                       Previous
                     </Button>
                     <span className="text-sm">
                       Page {currentPage} of {totalPages}
+                      {isLoadingPage && <span className="ml-2 text-muted-foreground">(Loading...)</span>}
                     </span>
                     <Button
                       variant="outline"
                       onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
-                      disabled={currentPage >= totalPages}
+                      disabled={currentPage >= totalPages || isLoadingPage}
                     >
                       Next
                     </Button>
@@ -605,7 +785,12 @@ export default function DashboardPage() {
           </TabsContent>
           
           <TabsContent value="control">
-            {faults.controlOutages.length === 0 ? (
+            {isLoadingPage ? (
+              <div className="text-center py-12 border rounded-lg bg-muted/20 shadow-sm">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-4"></div>
+                <p className="text-muted-foreground">Loading control system outages...</p>
+              </div>
+            ) : currentPageData.controlOutages.length === 0 ? (
               <div className="text-center py-12 border rounded-lg bg-muted/20 shadow-sm">
                 <p className="text-muted-foreground">No control system outages found with the current filters</p>
                 <Button variant="link" onClick={() => {
@@ -641,17 +826,18 @@ export default function DashboardPage() {
                     <Button
                       variant="outline"
                       onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                      disabled={currentPage === 1}
+                      disabled={currentPage === 1 || isLoadingPage}
                     >
                       Previous
                     </Button>
                     <span className="text-sm">
                       Page {currentPage} of {totalPages}
+                      {isLoadingPage && <span className="ml-2 text-muted-foreground">(Loading...)</span>}
                     </span>
                     <Button
                       variant="outline"
                       onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
-                      disabled={currentPage >= totalPages}
+                      disabled={currentPage >= totalPages || isLoadingPage}
                     >
                       Next
                     </Button>

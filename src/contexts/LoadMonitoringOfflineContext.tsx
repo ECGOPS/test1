@@ -81,11 +81,15 @@ export const LoadMonitoringOfflineProvider: React.FC<LoadMonitoringOfflineProvid
           if (pendingRecords > 0) {
             startSync();
           }
+        } else if (response.ok && isOnline === true) {
+          console.log('[LoadMonitoringOfflineContext] Network connection confirmed online');
         }
       } catch (error) {
         if (isOnline === true) {
           setIsOnline(false);
           console.log('[LoadMonitoringOfflineContext] Real network connection lost');
+        } else {
+          console.log('[LoadMonitoringOfflineContext] Network connection still offline');
         }
       }
     };
@@ -101,6 +105,9 @@ export const LoadMonitoringOfflineProvider: React.FC<LoadMonitoringOfflineProvid
       setIsOnline(false);
       console.log('[LoadMonitoringOfflineContext] Browser reports offline');
     };
+
+    // Log current online status
+    console.log('[LoadMonitoringOfflineContext] Current online status:', isOnline);
 
     // Add event listeners
     window.addEventListener('online', handleOnline);
@@ -162,8 +169,8 @@ export const LoadMonitoringOfflineProvider: React.FC<LoadMonitoringOfflineProvid
   }, []);
 
   // Check online status
-  const checkOnlineStatus = useCallback(() => {
-    return offlineService.isInternetAvailable();
+  const checkOnlineStatus = useCallback(async () => {
+    return await offlineService.isInternetAvailable();
   }, []);
 
   // Save offline

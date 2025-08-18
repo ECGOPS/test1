@@ -87,8 +87,29 @@ export class OfflineLoadMonitoringService {
     });
   }
 
-  public isInternetAvailable(): boolean {
-    return this.isOnline;
+  public async isInternetAvailable(): Promise<boolean> {
+    // Do a real network connectivity check instead of just relying on navigator.onLine
+    try {
+      const response = await fetch('/favicon.ico', { 
+        method: 'HEAD',
+        cache: 'no-cache',
+        signal: AbortSignal.timeout(3000) // 3 second timeout
+      });
+      
+      const isActuallyOnline = response.ok;
+      if (this.isOnline !== isActuallyOnline) {
+        this.isOnline = isActuallyOnline;
+        console.log(`[OfflineLoadMonitoring] Network status updated: ${isActuallyOnline ? 'online' : 'offline'}`);
+      }
+      
+      return isActuallyOnline;
+    } catch (error) {
+      if (this.isOnline !== false) {
+        this.isOnline = false;
+        console.log('[OfflineLoadMonitoring] Network status updated: offline');
+      }
+      return false;
+    }
   }
 
   private async ensureDatabaseReady(): Promise<void> {

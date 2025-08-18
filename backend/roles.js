@@ -16,8 +16,16 @@ async function getUserRole(userId) {
   }
   
   try {
+    // First try to find user by UID
     const { resource } = await usersContainer.item(userId, userId).read();
-    return resource ? resource.role : null;
+    if (resource) {
+      return resource.role;
+    }
+    
+    // If not found by UID, try to find by email (for users who haven't had their UID updated yet)
+    // This is a fallback for the transition period
+    console.log(`[getUserRole] User not found by UID ${userId}, checking if this is a new UID that needs to be linked`);
+    return null; // Let the JWT middleware handle the UID update
   } catch (error) {
     console.error('Error getting user role:', error);
     return null;
@@ -39,7 +47,22 @@ function requireRole(roles) {
         return res.status(401).json({ error: 'User not authenticated' });
       }
       
+      // Check if role was already set by JWT middleware
+      if (req.userRole && req.userRole !== 'pending') {
+        const role = req.userRole;
+        console.log(`[AUTH] Using role from JWT middleware: ${role} for user ${userId}`);
+        if (Array.isArray(roles) ? !roles.includes(role) : role !== roles) {
+          console.log(`[AUTH] Access denied for user ${userId} with role ${role}`);
+          return res.status(403).json({ error: 'Forbidden - insufficient permissions' });
+        }
+        next();
+        return;
+      }
+      
+      // Fallback: query database for role
+      console.log(`[AUTH] Role not set by JWT middleware, querying database for user ${userId}`);
       const role = await getUserRole(userId);
+      console.log(`[AUTH] Database returned role: ${role} for user ${userId}`);
       
       if (!role || (Array.isArray(roles) ? !roles.includes(role) : role !== roles)) {
         console.log(`[AUTH] Access denied for user ${userId} with role ${role}`);

@@ -11,7 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { format, subDays, subMonths, subYears, startOfDay, endOfDay, startOfMonth, endOfMonth, startOfYear, endOfYear, parse, startOfWeek, endOfWeek } from "date-fns";
-import { Download, FileText, Filter, Eye, Calendar, MapPin, AlertTriangle, BarChart as ChartIcon, ActivityIcon, TrendingUp, Clock, Users, Wrench, Package } from "lucide-react";
+import { Download, FileText, Filter, Eye, Calendar, MapPin, AlertTriangle, BarChart as ChartIcon, ActivityIcon, TrendingUp, Clock, Users, Wrench, Package, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { getUserRegionAndDistrict } from "@/utils/user-utils";
@@ -127,7 +127,7 @@ export default function AnalyticsPage() {
   });
   const [overviewRecentFaultsTab, setOverviewRecentFaultsTab] = useState<'all' | 'op5' | 'control'>('all');
   
-  // Add pagination state
+  // Server-side pagination state
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [activeTab, setActiveTab] = useState<'all' | 'op5' | 'control'>('all');
@@ -141,6 +141,16 @@ export default function AnalyticsPage() {
   });
   const [showAllRegions, setShowAllRegions] = useState(false);
   const [filterStatus, setFilterStatus] = useState<string | undefined>(undefined);
+  
+  // Server-side pagination state
+  const [isLoadingPage, setIsLoadingPage] = useState(false);
+  const [totalItems, setTotalItems] = useState(0);
+  const [currentPageData, setCurrentPageData] = useState<{op5Faults: OP5Fault[], controlOutages: ControlSystemOutage[]}>({
+    op5Faults: [],
+    controlOutages: []
+  });
+  const [hasNextPage, setHasNextPage] = useState(false);
+  const [hasPreviousPage, setHasPreviousPage] = useState(false);
   
   // Add new state for days filter
   const [selectedDays, setSelectedDays] = useState<number>(7);
@@ -186,14 +196,12 @@ export default function AnalyticsPage() {
     loadData();
   };
   
-  // Use the same logic as DashboardPage for paginatedFaults
+  // Use server-side data for paginatedFaults
   const paginatedFaults = useMemo(() => {
-    // Get the latest filtered faults from context
-    const { op5Faults: op5, controlOutages: control } = getFilteredFaults(
-      selectedRegion === "all" ? undefined : filterRegion,
-      selectedDistrict === "all" ? undefined : filterDistrict
-    );
+    // Use server-side data directly
+    const { op5Faults: op5, controlOutages: control } = currentPageData;
     let faultsToDisplay: (OP5Fault | ControlSystemOutage)[] = [];
+    
     if (overviewRecentFaultsTab === 'op5') {
       faultsToDisplay = op5;
     } else if (overviewRecentFaultsTab === 'control') {
@@ -226,7 +234,7 @@ export default function AnalyticsPage() {
         }
         return false;
       });
-    }
+      }
 
     // Apply date range filter
     if (dateRange !== "all") {
@@ -573,10 +581,258 @@ export default function AnalyticsPage() {
         f.repairDate && f.restorationDate
       );
       console.log('[AnalyticsPage] OP5 faults with repairDate and restorationDate:', op5WithDates);
-      loadData();
+      setCurrentPage(1); // Reset to first page when filters change
+      loadPageData(1);
     }
   }, [isAuthenticated, filterRegion, filterDistrict, filterFaultType, filterSpecificFaultType, dateRange, startDate, endDate]);
+  
+  // Load page data when page changes
+  useEffect(() => {
+    if (isAuthenticated) {
+      loadPageData(currentPage);
+    }
+  }, [currentPage]);
+  
+  // Load initial data when component mounts
+  useEffect(() => {
+    if (isAuthenticated) {
+      loadPageData(1);
+    }
+  }, [isAuthenticated]);
 
+  // Server-side data loading function
+  const loadPageData = async (page: number = currentPage) => {
+    setIsLoadingPage(true);
+    
+    try {
+      console.log('[loadPageData] Starting with filters:', {
+        filterRegion,
+        filterDistrict,
+        filterFaultType,
+        filterSpecificFaultType,
+        filterStatus,
+        dateRange,
+        startDate,
+        endDate,
+        selectedRegion,
+        selectedMonth,
+        selectedYear,
+        startWeek,
+        endWeek,
+        selectedDays,
+        page,
+        pageSize
+      });
+
+      // Build query parameters for OP5 faults
+      const op5Params = new URLSearchParams();
+      if (filterRegion && filterRegion !== "all") op5Params.append('regionId', filterRegion);
+      if (filterDistrict && filterDistrict !== "all") op5Params.append('districtId', filterDistrict);
+      if (filterStatus) op5Params.append('status', filterStatus);
+      if (filterFaultType && filterFaultType !== "all") op5Params.append('faultType', filterFaultType);
+      if (filterSpecificFaultType && filterSpecificFaultType !== "all") op5Params.append('specificFaultType', filterSpecificFaultType);
+      
+      // Apply date filters
+      if (dateRange !== "all") {
+        const now = new Date();
+        let start: Date;
+        let end: Date = endOfDay(now);
+
+        switch (dateRange) {
+          case "days":
+            start = startOfDay(subDays(now, selectedDays - 1));
+            break;
+          case "today":
+            start = startOfDay(now);
+            break;
+          case "week":
+            start = startOfDay(subDays(now, 6));
+            break;
+          case "month":
+            start = startOfDay(subDays(now, 29));
+            break;
+          case "year":
+            start = startOfYear(subYears(now, 1));
+            end = endOfYear(subYears(now, 1));
+            break;
+          case "custom":
+            if (startDate && endDate) {
+              start = startOfDay(startDate);
+              end = endOfDay(endDate);
+            } else {
+              start = startOfYear(now);
+            }
+            break;
+          case "custom-week":
+            if (startWeek && endWeek && selectedYear) {
+              start = startOfWeek(new Date(selectedYear.getFullYear(), 0, 1 + (startWeek - 1) * 7));
+              end = endOfWeek(new Date(selectedYear.getFullYear(), 0, 1 + (endWeek - 1) * 7));
+            } else {
+              start = startOfWeek(now);
+              end = endOfWeek(now);
+            }
+            break;
+          case "yesterday":
+            start = startOfDay(subDays(now, 1));
+            end = endOfDay(subDays(now, 1));
+            break;
+          default:
+            start = startOfYear(now);
+        }
+
+        if (start) op5Params.append('startDate', start.toISOString());
+        if (end) op5Params.append('endDate', end.toISOString());
+      }
+      
+      // Server-side pagination parameters
+      const offset = (page - 1) * pageSize;
+      op5Params.append('limit', pageSize.toString());
+      op5Params.append('offset', offset.toString());
+      op5Params.append('sort', 'occurrenceDate');
+      op5Params.append('order', 'desc');
+      
+      // Build query parameters for control outages
+      const controlParams = new URLSearchParams();
+      if (filterRegion && filterRegion !== "all") controlParams.append('regionId', filterRegion);
+      if (filterDistrict && filterDistrict !== "all") controlParams.append('districtId', filterDistrict);
+      if (filterStatus) controlParams.append('status', filterStatus);
+      if (filterFaultType && filterFaultType !== "all") controlParams.append('faultType', filterFaultType);
+      if (filterSpecificFaultType && filterSpecificFaultType !== "all") controlParams.append('specificFaultType', filterSpecificFaultType);
+      
+      // Apply same date filters
+      if (dateRange !== "all") {
+        const now = new Date();
+        let start: Date;
+        let end: Date = endOfDay(now);
+
+        switch (dateRange) {
+          case "days":
+            start = startOfDay(subDays(now, selectedDays - 1));
+            break;
+          case "today":
+            start = startOfDay(now);
+            break;
+          case "week":
+            start = startOfDay(subDays(now, 6));
+            break;
+          case "month":
+            start = startOfDay(subDays(now, 29));
+            break;
+          case "year":
+            start = startOfYear(subYears(now, 1));
+            end = endOfYear(subYears(now, 1));
+            break;
+          case "custom":
+            if (startDate && endDate) {
+              start = startOfDay(startDate);
+              end = endOfDay(endDate);
+            } else {
+              start = startOfYear(now);
+            }
+            break;
+          case "custom-week":
+            if (startWeek && endWeek && selectedYear) {
+              start = startOfWeek(new Date(selectedYear.getFullYear(), 0, 1 + (startWeek - 1) * 7));
+              end = endOfWeek(new Date(selectedYear.getFullYear(), 0, 1 + (endWeek - 1) * 7));
+            } else {
+              start = startOfYear(now);
+              end = endOfDay(now);
+            }
+            break;
+          case "yesterday":
+            start = startOfDay(subDays(now, 1));
+            end = endOfDay(subDays(now, 1));
+            break;
+          default:
+            start = startOfYear(now);
+        }
+
+        if (start) controlParams.append('startDate', start.toISOString());
+        if (end) controlParams.append('endDate', end.toISOString());
+      }
+      
+      // Server-side pagination parameters
+      controlParams.append('limit', pageSize.toString());
+      controlParams.append('offset', offset.toString());
+      controlParams.append('sort', 'occurrenceDate');
+      controlParams.append('order', 'desc');
+      
+      // Get total counts first
+      const op5CountParams = new URLSearchParams(op5Params);
+      const controlCountParams = new URLSearchParams(controlParams);
+      op5CountParams.append('countOnly', 'true');
+      controlCountParams.append('countOnly', 'true');
+      
+      console.log('[AnalyticsPage] Getting counts with params:', {
+        op5: op5CountParams.toString(),
+        control: controlCountParams.toString()
+      });
+      
+      const [op5CountRes, controlCountRes] = await Promise.all([
+        apiRequest(`/api/op5Faults?${op5CountParams.toString()}`),
+        apiRequest(`/api/controlOutages?${controlCountParams.toString()}`)
+      ]);
+      
+      const op5Total = op5CountRes.total || 0;
+      const controlTotal = controlCountRes.total || 0;
+      const totalCount = op5Total + controlTotal;
+      
+      setTotalItems(totalCount);
+      
+      // Fetch page data
+      console.log('[AnalyticsPage] Fetching page data with params:', {
+        op5: op5Params.toString(),
+        control: controlParams.toString()
+      });
+      
+      const [op5Res, controlRes] = await Promise.all([
+        apiRequest(`/api/op5Faults?${op5Params.toString()}`),
+        apiRequest(`/api/controlOutages?${controlParams.toString()}`)
+      ]);
+      
+      const op5Data = op5Res.data || op5Res || [];
+      const controlData = controlRes.data || controlRes || [];
+      
+      // Update current page data
+      setCurrentPageData({
+        op5Faults: op5Data,
+        controlOutages: controlData
+      });
+      
+      // Update pagination state
+      setHasNextPage(offset + pageSize < totalCount);
+      setHasPreviousPage(offset > 0);
+      
+      console.log('[AnalyticsPage] Page data loaded:', {
+        page,
+        pageSize,
+        totalCount,
+        op5Count: op5Data.length,
+        controlCount: controlData.length,
+        hasNextPage: offset + pageSize < totalCount,
+        hasPreviousPage: offset > 0
+      });
+      
+      // Calculate reliability indices based on current page data
+      const reliabilityIndices = calculateReliabilityIndicesByLevel(
+        [...op5Data, ...controlData],
+        districts,
+        filterRegion,
+        filterDistrict
+      );
+      setReliabilityIndices(reliabilityIndices);
+      
+    } catch (error) {
+      console.error('[AnalyticsPage] Failed to load page data:', error);
+      // Fallback to legacy client-side loading
+      console.log('[AnalyticsPage] Falling back to legacy client-side loading');
+      loadData();
+    } finally {
+      setIsLoadingPage(false);
+    }
+  };
+
+  // Legacy client-side data loading function (kept for fallback)
   const loadData = () => {
     console.log('[loadData] Starting with filters:', {
       filterRegion,
@@ -2916,6 +3172,30 @@ export default function AnalyticsPage() {
                           </div>
                         </DropdownMenuContent>
                       </DropdownMenu>
+                      {/* Page Size Selector */}
+                      <div className="flex items-center gap-2">
+                        <Label htmlFor="pageSize" className="text-xs text-muted-foreground">Page Size:</Label>
+                        <Select
+                          value={pageSize.toString()}
+                          onValueChange={(value) => {
+                            setPageSize(Number(value));
+                            setCurrentPage(1);
+                            loadPageData(1);
+                          }}
+                        >
+                          <SelectTrigger className="w-[70px] h-8">
+                            <SelectValue placeholder={pageSize} />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {[10, 25, 50, 100].map(size => (
+                              <SelectItem key={size} value={size.toString()}>
+                                {size}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      
                       <Button 
                         variant="outline" 
                         size="sm" 
@@ -2951,7 +3231,16 @@ export default function AnalyticsPage() {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {paginatedFaults.length > 0 ? (
+                        {isLoadingPage ? (
+                          <TableRow>
+                            <TableCell colSpan={Object.values(visibleColumns).filter(Boolean).length} className="h-24 text-center">
+                              <div className="flex items-center justify-center gap-2">
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                                Loading page data...
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        ) : paginatedFaults.length > 0 ? (
                           paginatedFaults.map((fault: any) => (
                             <TableRow key={fault.id}>
                               {visibleColumns.region && <TableCell className="text-xs sm:text-sm py-2 px-2 sm:px-4">{getRegionName(fault.regionId)}</TableCell>}
@@ -3066,25 +3355,32 @@ export default function AnalyticsPage() {
                 </CardContent>
                 
                 {/* Add pagination controls */}
-                {totalPages > 1 && (
+                {Math.ceil(totalItems / pageSize) > 1 && (
                   <div className="flex items-center justify-between px-4 py-3 border-t">
                     <div className="flex-1 text-sm text-muted-foreground">
-                      Showing {((currentPage - 1) * pageSize) + 1} to {Math.min(currentPage * pageSize, filteredFaults.length)} of {filteredFaults.length} results
+                      {isLoadingPage ? (
+                        <div className="flex items-center gap-2">
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          Loading page data...
+                        </div>
+                      ) : (
+                        `Showing ${((currentPage - 1) * pageSize) + 1} to ${Math.min(currentPage * pageSize, totalItems)} of ${totalItems} results`
+                      )}
                     </div>
                     <div className="flex items-center space-x-2">
                       <Button
                         variant="outline"
                         size="sm"
                         onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                        disabled={currentPage === 1}
+                        disabled={!hasPreviousPage || isLoadingPage}
                       >
                         Previous
                       </Button>
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
-                        disabled={currentPage === totalPages}
+                        onClick={() => setCurrentPage(prev => Math.min(Math.ceil(totalItems / pageSize), prev + 1))}
+                        disabled={!hasNextPage || isLoadingPage}
                       >
                         Next
                       </Button>
