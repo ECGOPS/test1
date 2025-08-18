@@ -15,7 +15,7 @@ const PRODUCTION_ENDPOINTS = {
   '/api/vitInspections': '/api/checks',
   '/api/controlOutages': '/api/outages',
   '/api/loadMonitoring': '/api/monitoring',
-  '/api/op5Faults': '/api/faults',
+  // '/api/op5Faults': '/api/faults', // Disabled - using individual endpoints instead
   '/api/securityEvents': '/api/events',
   '/api/substationInspections': '/api/substations',
   '/api/userLogs': '/api/logs',

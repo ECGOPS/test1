@@ -361,33 +361,32 @@ Response: {
 
 ### Fault Management
 ```typescript
-// Create Fault
-POST /api/faults
-Request: OP5Fault | ControlSystemOutage
+// Create OP5 Fault
+POST /api/op5Faults
+Request: OP5Fault
 Response: { 
   success: boolean, 
-  fault: Fault,
+  fault: OP5Fault,
   message: string
 }
 
-// Update Fault
-PUT /api/faults/:id
-Request: Partial<OP5Fault> | Partial<ControlSystemOutage>
+// Update OP5 Fault
+PUT /api/op5Faults/:id
+Request: Partial<OP5Fault>
 Response: { 
   success: boolean, 
-  fault: Fault,
+  fault: OP5Fault,
   message: string
 }
 
-// Get Faults
-GET /api/faults
+// Get OP5 Faults
+GET /api/op5Faults
 Query: {
   regionId?: string;
   districtId?: string;
   status?: string;
   startDate?: string;
   endDate?: string;
-  type?: 'op5' | 'control';
   priority?: string;
   severity?: string;
   page?: number;
@@ -396,11 +395,51 @@ Query: {
   sortOrder?: 'asc' | 'desc';
 }
 Response: {
-  faults: Fault[];
+  data: OP5Fault[];
   total: number;
   page: number;
-  limit: number;
-  pages: number;
+  pageSize: number;
+  totalPages: number;
+}
+
+// Create Control System Outage
+POST /api/controlOutages
+Request: ControlSystemOutage
+Response: { 
+  success: boolean, 
+  outage: ControlSystemOutage,
+  message: string
+}
+
+// Update Control System Outage
+PUT /api/controlOutages/:id
+Request: Partial<ControlSystemOutage>
+Response: { 
+  success: boolean, 
+  outage: ControlSystemOutage,
+  message: string
+}
+
+// Get Control System Outages
+GET /api/controlOutages
+Query: {
+  regionId?: string;
+  districtId?: string;
+  status?: string;
+  startDate?: string;
+  endDate?: string;
+  outageType?: string;
+  page?: number;
+  limit?: number;
+  sortBy?: string;
+  sortOrder?: 'asc' | 'desc';
+}
+Response: {
+  data: ControlSystemOutage[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
 }
 ```
 
@@ -1074,7 +1113,7 @@ const apiSecurityTest = async () => {
       
       for (let i = 0; i < requests; i++) {
         try {
-          await fetch('/api/faults');
+          await fetch('/api/op5Faults');
           results.push({ request: i + 1, success: true });
         } catch (error) {
           results.push({ request: i + 1, success: false });
@@ -1094,7 +1133,7 @@ const apiSecurityTest = async () => {
       const results = [];
       for (const input of testInputs) {
         try {
-          await fetch('/api/faults', {
+          await fetch('/api/op5Faults', {
             method: 'POST',
             body: JSON.stringify({ description: input.value })
           });

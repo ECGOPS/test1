@@ -49,11 +49,9 @@ router.get('/', requireRole(['system_admin', 'global_engineer', 'regional_engine
     if (startDate || endDate) {
       if (startDate) {
         op5Filters.push(`c.occurrenceDate >= "${startDate}"`);
-        controlFilters.push(`c.occurrenceDate >= "${startDate}"`);
       }
       if (endDate) {
         op5Filters.push(`c.occurrenceDate <= "${endDate}"`);
-        controlFilters.push(`c.occurrenceDate <= "${endDate}"`);
       }
     }
     

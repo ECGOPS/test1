@@ -68,6 +68,15 @@ const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884d8', '#82ca9d'
 export default function ControlSystemAnalyticsPage() {
   const { user, isAuthenticated } = useAzureADAuth();
   const { controlSystemOutages, regions, districts } = useData();
+  
+  // Ensure arrays are always arrays to prevent "not iterable" errors
+  // But preserve the actual data when available for metrics calculation
+  const safeControlSystemOutages = Array.isArray(controlSystemOutages) ? controlSystemOutages : [];
+  const safeRegions = Array.isArray(regions) ? regions : [];
+  const safeDistricts = Array.isArray(districts) ? districts : [];
+  
+  // Check if data is actually loaded (not just empty arrays)
+  const isDataLoaded = Array.isArray(controlSystemOutages) && controlSystemOutages.length > 0;
   const [filterRegion, setFilterRegion] = useState<string | undefined>(undefined);
   const [filterDistrict, setFilterDistrict] = useState<string | undefined>(undefined);
   const [dateRange, setDateRange] = useState<string>("all");
@@ -358,7 +367,18 @@ export default function ControlSystemAnalyticsPage() {
   ];
 
   // Filter outages based on selected criteria
-  const filteredOutages = controlSystemOutages?.filter(outage => {
+  // Use actual data when available, fallback to safe array for safety
+  const dataToFilter = isDataLoaded ? controlSystemOutages : safeControlSystemOutages;
+  
+  // Debug logging to understand data state
+  console.log('[ControlSystemAnalyticsPage] Data state:', {
+    isDataLoaded,
+    actualDataLength: controlSystemOutages?.length || 0,
+    safeDataLength: safeControlSystemOutages.length,
+    dataToFilterLength: dataToFilter.length
+  });
+  
+  const filteredOutages = dataToFilter.filter(outage => {
     // Apply region filter
     if (filterRegion && filterRegion !== "all" && outage.regionId !== filterRegion) {
       return false;
@@ -436,6 +456,12 @@ export default function ControlSystemAnalyticsPage() {
 
   // Calculate metrics
   const calculateMetrics = () => {
+    // Debug logging for metrics calculation
+    console.log('[ControlSystemAnalyticsPage] Metrics calculation:', {
+      filteredOutagesLength: filteredOutages.length,
+      minTripCount
+    });
+    
     // First, filter outages based on feeder trip count if needed
     let filteredData = [...filteredOutages];
     
@@ -604,8 +630,8 @@ export default function ControlSystemAnalyticsPage() {
           description: outage.description,
           status: outage.status,
           voltageLevel: outage.voltageLevel,
-          region: regions.find(r => r.id === outage.regionId)?.name || 'Unknown',
-          district: districts.find(d => d.id === outage.districtId)?.name || 'Unknown'
+                  region: safeRegions.find(r => r.id === outage.regionId)?.name || 'Unknown',
+        district: safeDistricts.find(d => d.id === outage.districtId)?.name || 'Unknown'
         });
       }
       return acc;
@@ -655,8 +681,8 @@ export default function ControlSystemAnalyticsPage() {
     // Define all possible headers with their corresponding data accessors
     const allColumns = [
       { id: 'occurrenceDate', label: 'Occurrence Date', accessor: (outage: any) => formatDate(outage.occurrenceDate) },
-      { id: 'region', label: 'Region', accessor: (outage: any) => regions.find(r => r.id === outage.regionId)?.name || '' },
-      { id: 'district', label: 'District', accessor: (outage: any) => districts.find(d => d.id === outage.districtId)?.name || '' },
+          { id: 'region', label: 'Region', accessor: (outage: any) => safeRegions.find(r => r.id === outage.regionId)?.name || '' },
+    { id: 'district', label: 'District', accessor: (outage: any) => safeDistricts.find(d => d.id === outage.districtId)?.name || '' },
       { id: 'faultType', label: 'Fault Type', accessor: (outage: any) => outage.faultType || '' },
       { id: 'specificFaultType', label: 'Specific Fault Type', accessor: (outage: any) => outage.specificFaultType || '' },
       { id: 'description', label: 'Description', accessor: (outage: any) => outage.description || '' },
@@ -1317,10 +1343,10 @@ export default function ControlSystemAnalyticsPage() {
                         <TableCell>{format(new Date(outage.occurrenceDate), 'yyyy-MM-dd HH:mm')}</TableCell>
                       )}
                       {visibleColumns.region && (
-                        <TableCell>{regions.find(r => r.id === outage.regionId)?.name || '-'}</TableCell>
+                        <TableCell>{safeRegions.find(r => r.id === outage.regionId)?.name || '-'}</TableCell>
                       )}
                       {visibleColumns.district && (
-                        <TableCell>{districts.find(d => d.id === outage.districtId)?.name || '-'}</TableCell>
+                        <TableCell>{safeDistricts.find(d => d.id === outage.districtId)?.name || '-'}</TableCell>
                       )}
                       {visibleColumns.faultType && (
                         <TableCell>{outage.faultType || '-'}</TableCell>
@@ -1520,7 +1546,7 @@ export default function ControlSystemAnalyticsPage() {
 
   useEffect(() => {
     if (user?.role === 'regional_engineer' || user?.role === 'project_engineer' || user?.role === 'regional_general_manager') {
-      const regionObj = regions.find(r => r.name === user.region);
+      const regionObj = safeRegions.find(r => r.name === user.region);
       if (regionObj) {
         setFilterRegion(regionObj.id);
       }
@@ -1591,13 +1617,13 @@ export default function ControlSystemAnalyticsPage() {
                     </SelectTrigger>
                     <SelectContent>
                       {(user?.role === "regional_engineer" || user?.role === "project_engineer" || user?.role === "regional_general_manager")
-                        ? regions.filter(r => r.name === user.region).map(region => (
+                        ? safeRegions.filter(r => r.name === user.region).map(region => (
                             <SelectItem key={region.id} value={region.id}>
                               {region.name}
                             </SelectItem>
                           ))
                         : [<SelectItem value="all" key="all">All Regions</SelectItem>,
-                           ...regions.map(region => (
+                           ...safeRegions.map(region => (
                              <SelectItem key={region.id} value={region.id}>
                                {region.name}
                              </SelectItem>

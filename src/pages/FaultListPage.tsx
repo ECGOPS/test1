@@ -91,21 +91,40 @@ export default function FaultListPage() {
       params.append('sort', 'occurrenceDate');
       params.append('order', 'desc');
 
-      // Get total count using the unified faults endpoint
+      // Get total count from both endpoints
       const countParams = new URLSearchParams(params);
       countParams.append('countOnly', 'true');
       
       console.log('[FaultListPage] Getting count with params:', countParams.toString());
       
-      const countRes = await apiRequest(`/api/faults?${countParams.toString()}`);
-      const totalCount = countRes.total || 0;
+      // Get counts from both endpoints
+      const [op5CountRes, controlCountRes] = await Promise.all([
+        apiRequest(`/api/op5Faults?${countParams.toString()}`),
+        apiRequest(`/api/controlOutages?${countParams.toString()}`)
+      ]);
+      
+      const totalCount = (op5CountRes.total || 0) + (controlCountRes.total || 0);
       setTotalItems(totalCount);
 
-      // Fetch page data from the unified faults endpoint
+      // Fetch page data from both endpoints
       console.log('[FaultListPage] Fetching page data with params:', params.toString());
-      const res = await apiRequest(`/api/faults?${params.toString()}`);
+      const [op5Res, controlRes] = await Promise.all([
+        apiRequest(`/api/op5Faults?${params.toString()}`),
+        apiRequest(`/api/controlOutages?${params.toString()}`)
+      ]);
       
-      const pageData = res.data || res || [];
+      // Combine and sort results
+      const op5Data = op5Res.data || op5Res || [];
+      const controlData = controlRes.data || controlRes || [];
+      const pageData = [...op5Data, ...controlData];
+      
+      // Sort by occurrence date (newest first)
+      pageData.sort((a, b) => {
+        const dateA = new Date(a.occurrenceDate).getTime();
+        const dateB = new Date(b.occurrenceDate).getTime();
+        return dateB - dateA;
+      });
+      
       setFaults(pageData);
       
       // Update pagination state

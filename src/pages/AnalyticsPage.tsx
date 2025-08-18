@@ -374,10 +374,15 @@ export default function AnalyticsPage() {
 
   // Calculate total pages based on filtered faults
   const totalPages = useMemo(() => {
-    const { op5Faults: op5, controlOutages: control } = getFilteredFaults(
+    const result = getFilteredFaults(
       selectedRegion === "all" ? undefined : filterRegion,
       selectedDistrict === "all" ? undefined : filterDistrict
     );
+    
+    // Ensure we have valid arrays to prevent "not iterable" errors
+    const op5 = Array.isArray(result?.op5Faults) ? result.op5Faults : [];
+    const control = Array.isArray(result?.controlOutages) ? result.controlOutages : [];
+    
     let faultsToDisplay: (OP5Fault | ControlSystemOutage)[] = [];
     if (overviewRecentFaultsTab === 'op5') {
       faultsToDisplay = op5;
@@ -852,10 +857,14 @@ export default function AnalyticsPage() {
     });
 
     // Get filtered faults for analytics - handle "all" case properly
-    const { op5Faults, controlOutages } = getFilteredFaults(
+    const result = getFilteredFaults(
       selectedRegion === "all" ? undefined : filterRegion,
       selectedDistrict === "all" ? undefined : filterDistrict
     );
+    
+    // Ensure we have valid arrays to prevent "not iterable" errors
+    const op5Faults = Array.isArray(result?.op5Faults) ? result.op5Faults : [];
+    const controlOutages = Array.isArray(result?.controlOutages) ? result.controlOutages : [];
     
     // Apply date range filter
     let filteredByDate = [...op5Faults, ...controlOutages];

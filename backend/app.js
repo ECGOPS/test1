@@ -415,7 +415,7 @@ if (process.env.NODE_ENV === 'production') {
   app.use('/api/checks', require('./routes/vitInspections'));
   app.use('/api/outages', require('./routes/controlOutages'));
   app.use('/api/monitoring', require('./routes/loadMonitoring'));
-  app.use('/api/faults', require('./routes/faults'));
+  // app.use('/api/faults', require('./routes/faults')); // Unified route disabled due to issues
   app.use('/api/events', require('./routes/securityEvents'));
   app.use('/api/substations', require('./routes/substationInspections'));
   app.use('/api/logs', require('./routes/userLogs'));

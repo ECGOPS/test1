@@ -1006,7 +1006,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         method: 'POST',
         body: JSON.stringify(fault),
       });
-      setOp5Faults(prev => [...prev, result]);
+      setOp5Faults(prev => Array.isArray(prev) ? [...prev, result] : [result]);
       clearCache('op5Faults'); // Clear cache when data changes
       return result.id;
     } catch (error) {
@@ -1021,7 +1021,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         method: 'PUT',
         body: JSON.stringify(data),
       });
-      setOp5Faults(prev => prev.map(fault => fault.id === id ? { ...fault, ...data } : fault));
+      setOp5Faults(prev => Array.isArray(prev) ? prev.map(fault => fault.id === id ? { ...fault, ...data } : fault) : []);
       clearCache('op5Faults'); // Clear cache when data changes
     } catch (error) {
       console.error('Error updating OP5 fault:', error);
@@ -1038,7 +1038,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       if (result === null) {
         console.log('[DataContext] OP5 fault deleted successfully');
       }
-      setOp5Faults(prev => prev.filter(fault => fault.id !== id));
+      setOp5Faults(prev => Array.isArray(prev) ? prev.filter(fault => fault.id !== id) : []);
       clearCache('op5Faults'); // Clear cache when data changes
     } catch (error) {
       console.error('Error deleting OP5 fault:', error);
@@ -1052,7 +1052,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         method: 'POST',
         body: JSON.stringify(outage),
       });
-      setControlSystemOutages(prev => [...prev, result]);
+      setControlSystemOutages(prev => Array.isArray(prev) ? [...prev, result] : [result]);
       return result.id;
     } catch (error) {
       console.error('Error adding control system outage:', error);
@@ -1066,7 +1066,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         method: 'PUT',
         body: JSON.stringify(data),
       });
-      setControlSystemOutages(prev => prev.map(outage => outage.id === id ? { ...outage, ...data } : outage));
+      setControlSystemOutages(prev => Array.isArray(prev) ? prev.map(outage => outage.id === id ? { ...outage, ...data } : outage) : []);
     } catch (error) {
       console.error('Error updating control system outage:', error);
       throw error;
@@ -1082,7 +1082,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       if (result === null) {
         console.log('[DataContext] Control system outage deleted successfully');
       }
-      setControlSystemOutages(prev => prev.filter(outage => outage.id !== id));
+      setControlSystemOutages(prev => Array.isArray(prev) ? prev.filter(outage => outage.id !== id) : []);
     } catch (error) {
       console.error('Error deleting control system outage:', error);
       throw error;
@@ -1097,7 +1097,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       });
       
       // Add the new asset to the current state immediately for better UX
-      setVitAssets(prev => [result, ...prev]);
+      setVitAssets(prev => Array.isArray(prev) ? [result, ...prev] : [result]);
       
       // Update cache with the new asset included
       const updatedAssets = [result, ...vitAssets];
@@ -1126,7 +1126,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       });
       
       // Update the asset in the current state immediately
-      setVitAssets(prev => prev.map(asset => asset.id === id ? { ...asset, ...updates } : asset));
+      setVitAssets(prev => Array.isArray(prev) ? prev.map(asset => asset.id === id ? { ...asset, ...updates } : asset) : []);
       
       // Update cache with the updated asset
       const updatedAssets = vitAssets.map(asset => asset.id === id ? { ...asset, ...updates } : asset);
@@ -1156,7 +1156,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       }
       
       // Remove the asset from the current state immediately
-      setVitAssets(prev => prev.filter(asset => asset.id !== id));
+      setVitAssets(prev => Array.isArray(prev) ? prev.filter(asset => asset.id !== id) : []);
       
       // Update cache with the asset removed
       const updatedAssets = vitAssets.filter(asset => asset.id !== id);
@@ -1181,7 +1181,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         method: 'POST',
         body: JSON.stringify(inspection),
       });
-      setVitInspections(prev => [...prev, result]);
+      setVitInspections(prev => Array.isArray(prev) ? [...prev, result] : [result]);
       
       // Clear the VIT inspections cache to force a fresh load
       await clearCache('vitInspections');
@@ -1200,7 +1200,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         method: 'PUT',
         body: JSON.stringify(updates),
       });
-      setVitInspections(prev => prev.map(inspection => inspection.id === id ? { ...inspection, ...updates } : inspection));
+      setVitInspections(prev => Array.isArray(prev) ? prev.map(inspection => inspection.id === id ? { ...inspection, ...updates } : inspection) : []);
       
       // Clear the VIT inspections cache to force a fresh load
       await clearCache('vitInspections');
@@ -1220,7 +1220,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       if (result === null) {
         console.log('[DataContext] VIT inspection deleted successfully');
       }
-      setVitInspections(prev => prev.filter(inspection => inspection.id !== id));
+      setVitInspections(prev => Array.isArray(prev) ? prev.filter(inspection => inspection.id !== id) : []);
       
       // Clear the VIT inspections cache to force a fresh load
       await clearCache('vitInspections');
@@ -1310,7 +1310,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         method: 'POST',
         body: JSON.stringify(inspection),
       });
-      setNetworkInspections(prev => [...prev, result]);
+      setNetworkInspections(prev => Array.isArray(prev) ? [...prev, result] : [result]);
       
       // Clear the network inspections cache and reload data
       await clearCache('networkInspections');
@@ -1547,8 +1547,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   };
 
   const getFilteredFaults = (regionId?: string, districtId?: string) => {
-    let filteredOp5Faults = op5Faults;
-    let filteredControlOutages = controlSystemOutages;
+    // Ensure arrays are always arrays to prevent "not iterable" errors
+    let filteredOp5Faults = Array.isArray(op5Faults) ? op5Faults : [];
+    let filteredControlOutages = Array.isArray(controlSystemOutages) ? controlSystemOutages : [];
 
     if (regionId) {
       filteredOp5Faults = filteredOp5Faults.filter(fault => fault.regionId === regionId);

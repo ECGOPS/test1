@@ -13,7 +13,8 @@ const endpoints = [
   { name: 'Users', path: '/api/users', method: 'GET' },
   { name: 'Chat Messages', path: '/api/messages', method: 'GET' },
   { name: 'Broadcast Messages', path: '/api/broadcasts', method: 'GET' },
-  { name: 'Faults', path: '/api/faults', method: 'GET' },
+  { name: 'OP5 Faults', path: '/api/op5Faults', method: 'GET' },
+  { name: 'Control Outages', path: '/api/controlOutages', method: 'GET' },
   { name: 'Substations', path: '/api/substations', method: 'GET' },
   { name: 'Photos', path: '/api/photos', method: 'GET' }
 ];

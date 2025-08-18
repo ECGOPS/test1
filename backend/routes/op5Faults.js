@@ -102,6 +102,10 @@ router.get('/', requireRole(['system_admin', 'global_engineer', 'regional_engine
         countQuery += ' WHERE ' + filters.join(' AND ');
       }
       
+      // Execute the count query
+      const { resources: countResources } = await container.items.query(countQuery).fetchAll();
+      totalCount = countResources[0] ?? 0;
+      
       console.log('[OP5Faults] Count query result:', totalCount);
     } catch (countError) {
       console.error('[OP5Faults] Count query error:', countError);
