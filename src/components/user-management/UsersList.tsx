@@ -16,7 +16,7 @@ import {
   TableCell, 
   TableHead, 
   TableHeader, 
-  TableRow 
+  TableRow
 } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -34,6 +34,7 @@ import {
 import { validateUserRoleAssignment, getFilteredRegionsAndDistricts } from "@/utils/user-utils";
 import { hashPassword } from "@/utils/security";
 import LoggingService from "@/services/LoggingService";
+import { SafeText } from '@/components/ui/safe-display';
 
 export function UsersList() {
   const { user: currentUser, users, setUsers, addUser, updateUser, deleteUser, toggleUserStatus } = useAzureADAuth();
@@ -750,7 +751,7 @@ export function UsersList() {
 
           </div>
           <div className="w-full sm:w-1/4">
-            <Label>Filter by District</Label>
+                            <Label>Filter by District/Section</Label>
             <Select value={districtFilter} onValueChange={v => setDistrictFilter(v)} disabled={regionFilter === "all"}>
               <SelectTrigger className="w-full">
                 <SelectValue placeholder="Select district" />
@@ -811,10 +812,14 @@ export function UsersList() {
                 .slice(0, 3) // Show first 3 pending users
                 .map(user => (
                   <div key={user.id} className="flex items-center justify-between bg-white rounded p-2">
-                    <div className="flex items-center gap-3">
-                      <div className="flex flex-col">
-                        <span className="font-medium text-sm">{user.name}</span>
-                        <span className="text-xs text-gray-500">{user.email}</span>
+                    <div className="flex items-center space-x-3">
+                      <Avatar className="h-8 w-8">
+                        <AvatarImage src={user.photoURL} />
+                        <AvatarFallback>{user.name?.charAt(0) || 'U'}</AvatarFallback>
+                      </Avatar>
+                      <div>
+                        <span className="font-medium text-sm"><SafeText content={user.name} /></span>
+                        <span className="text-xs text-gray-500 block"><SafeText content={user.email} /></span>
                       </div>
                     </div>
                     <Button
@@ -905,44 +910,32 @@ export function UsersList() {
                   {filteredUsers.length > 0 ? (
                     filteredUsers.map(user => (
                       <TableRow key={user.id} className="group">
-                        <TableCell className="font-medium">
-                          <div className="flex flex-col gap-1">
-                            <div className="flex flex-col">
-                              <span className="font-semibold">{user.name}</span>
-                              <span className="text-sm text-muted-foreground">{user.email}</span>
-                            </div>
-                            <div className="flex flex-col gap-0.5 text-sm text-muted-foreground">
-                              <div className="flex items-center gap-1">
-                                <span className="font-medium">Region:</span>
-                                <span>{user.region || "-"}</span>
-                              </div>
-                              <div className="flex items-center gap-1">
-                                <span className="font-medium">District:</span>
-                                <span>{user.district || "-"}</span>
-                              </div>
-                              {user.staffId && (
-                                <div className="flex items-center gap-1">
-                                  <span className="font-medium">Staff ID:</span>
-                                  <span>{user.staffId}</span>
-                                </div>
-                              )}
+                        <TableCell>
+                          <div className="flex items-center space-x-3">
+                            <Avatar className="h-8 w-8">
+                              <AvatarImage src={user.photoURL} />
+                              <AvatarFallback>{user.name?.charAt(0) || 'U'}</AvatarFallback>
+                            </Avatar>
+                            <div>
+                              <span className="font-semibold"><SafeText content={user.name} /></span>
+                              <span className="text-sm text-muted-foreground block"><SafeText content={user.email} /></span>
                             </div>
                           </div>
                         </TableCell>
                         <TableCell>
                           <div className="flex flex-col gap-2">
                             <Badge className={`${getRoleBadgeColor(user.role)} px-2 py-0.5 w-fit`}>
-                              {getRoleLabel(user.role)}
+                              <SafeText content={getRoleLabel(user.role)} />
                             </Badge>
                             <Badge 
                               variant={user.disabled ? "destructive" : "default"} 
                               className="w-fit"
                             >
-                              {user.disabled ? "Disabled" : "Active"}
+                              <SafeText content={user.disabled ? "Disabled" : "Active"} />
                             </Badge>
                             {user.status && (
                               <Badge className={`${getStatusBadgeColor(user.status)} w-fit`}>
-                                {getStatusLabel(user.status)}
+                                <SafeText content={getStatusLabel(user.status)} />
                               </Badge>
                             )}
                           </div>
@@ -1136,7 +1129,7 @@ export function UsersList() {
               
               {(newRole === "district_engineer" || newRole === "district_manager" || newRole === "technician") && (newRegion || (isICT && currentUser?.region)) && (
                 <div className="space-y-2">
-                  <Label htmlFor="district">District</Label>
+                  <Label htmlFor="district">District/Section</Label>
                   {isICT && currentUser?.district ? (
                     <div className="flex items-center gap-2">
                       <Input
@@ -1382,7 +1375,7 @@ export function UsersList() {
             {((newRole === "district_engineer" || newRole === "district_manager" || newRole === "technician") ||
               (newRole === "ict" && (isSystemAdmin || isGlobalEngineer))) && newRegion && (
               <div className="space-y-2">
-                <Label htmlFor="edit-district">District</Label>
+                <Label htmlFor="edit-district">District/Section</Label>
                 <Select value={newDistrict} onValueChange={setNewDistrict} disabled={false}>
                   <SelectTrigger>
                     <SelectValue placeholder="Select district" />
@@ -1453,11 +1446,11 @@ export function UsersList() {
                 <h4 className="font-semibold">User Details to be Deleted</h4>
               </div>
               <div className="space-y-2 text-sm">
-                <p><span className="font-medium">Name:</span> {selectedUser.name}</p>
-                <p><span className="font-medium">Email:</span> {selectedUser.email}</p>
-                <p><span className="font-medium">Role:</span> {getRoleLabel(selectedUser.role)}</p>
-                {selectedUser.region && <p><span className="font-medium">Region:</span> {selectedUser.region}</p>}
-                {selectedUser.district && <p><span className="font-medium">District:</span> {selectedUser.district}</p>}
+                <p><span className="font-medium">Name:</span> <SafeText content={selectedUser.name} /></p>
+                <p><span className="font-medium">Email:</span> <SafeText content={selectedUser.email} /></p>
+                <p><span className="font-medium">Role:</span> <SafeText content={getRoleLabel(selectedUser.role)} /></p>
+                {selectedUser.region && <p><span className="font-medium">Region:</span> <SafeText content={selectedUser.region} /></p>}
+                {selectedUser.district && <p><span className="font-medium">District:</span> <SafeText content={selectedUser.district} /></p>}
               </div>
             </div>
           )}

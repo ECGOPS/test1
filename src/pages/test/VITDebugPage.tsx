@@ -42,7 +42,7 @@ export default function VITDebugPage() {
   }, [user, vitAssets, regions, districts]);
 
   const handleRefresh = async () => {
-    console.log('[VITDebugPage] 🔄 Manually refreshing VIT assets...');
+            console.log('[VITDebugPage] 🔄 Manually refreshing switchgear assets...');
     await refreshVITAssets();
   };
 
@@ -105,7 +105,7 @@ export default function VITDebugPage() {
             </CardHeader>
             <CardContent className="space-y-3">
               <div>
-                <strong>VIT Assets:</strong> {debugInfo.data?.vitAssetsCount || 0}
+                <strong>Switchgear Assets:</strong> {debugInfo.data?.vitAssetsCount || 0}
               </div>
               <div>
                 <strong>Regions:</strong> {debugInfo.data?.regionsCount || 0}
@@ -123,7 +123,7 @@ export default function VITDebugPage() {
                 <Shield className="h-5 w-5" />
                 Sample Assets
               </CardTitle>
-              <CardDescription>First 3 VIT assets</CardDescription>
+              <CardDescription>First 3 switchgear assets</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
               {debugInfo.sampleAssets?.length > 0 ? (
@@ -155,7 +155,7 @@ export default function VITDebugPage() {
             <div className="bg-muted p-4 rounded text-sm font-mono">
               <div>Open browser console (F12) to see detailed logs:</div>
               <div className="mt-2 text-muted-foreground">
-                • [DataContext] - VIT assets loading and filtering<br/>
+                • [DataContext] - Switchgear assets loading and filtering<br/>
                 • [VITAssets] - Backend query and filtering<br/>
                 • [VITAssetsTable] - Frontend component data<br/>
                 • [AccessControlWrapper] - Permission checks

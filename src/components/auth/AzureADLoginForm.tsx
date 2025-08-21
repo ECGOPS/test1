@@ -68,7 +68,7 @@ const AzureADLoginForm: React.FC = () => {
             ) : (
               <>
                 <User className="mr-2 h-4 w-4" />
-                {forceReLogin ? 'Sign in (Re-authentication Required)' : 'Sign in with Microsoft'}
+                {forceReLogin ? 'Sign in (Re-authentication Required)' : 'Sign in with ECG Account'}
               </>
             )}
           </Button>

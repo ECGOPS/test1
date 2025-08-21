@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { clearAllSessionData, getSessionStatus, isSessionCleared } from '@/utils/sessionUtils';
 import { useAzureADAuth } from '@/contexts/AzureADAuthContext';
+import { Badge } from '@/components/ui/badge';
+import { SafeText } from '@/components/ui/safe-display';
 
 export function SessionTest() {
   const [sessionStatus, setSessionStatus] = useState<any>(null);
@@ -83,10 +85,10 @@ export function SessionTest() {
             <div className="mt-4 p-4 bg-blue-50 rounded-lg">
               <h3 className="font-semibold mb-2">Current User:</h3>
               <div className="text-sm">
-                <div>Name: {user.name}</div>
-                <div>Email: {user.email}</div>
-                <div>Role: {user.role}</div>
-                <div>Status: {user.status}</div>
+                <div>Name: <SafeText content={user.name} /></div>
+                <div>Email: <SafeText content={user.email} /></div>
+                <div>Role: <SafeText content={user.role} /></div>
+                <div>Status: <SafeText content={user.status} /></div>
               </div>
             </div>
           )}

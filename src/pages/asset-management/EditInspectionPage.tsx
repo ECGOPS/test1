@@ -448,7 +448,7 @@ export default function EditInspectionPage() {
                     </Select>
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="district">District</Label>
+                    <Label htmlFor="district">District/Section</Label>
                     <Select
                       value={formData.district}
                       onValueChange={handleDistrictChange}

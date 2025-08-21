@@ -864,7 +864,7 @@ export default function EditOP5FaultPage() {
                     </div>
                     
                     <div className="space-y-2">
-                      <Label htmlFor="district" className="text-sm font-medium">District</Label>
+                      <Label htmlFor="district" className="text-sm font-medium">District/Section</Label>
                       <Select 
                         value={formData.districtId || ''} 
                         onValueChange={(value) => handleSelectChange('districtId', value)}

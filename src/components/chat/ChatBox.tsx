@@ -8,6 +8,7 @@ import { useAzureADAuth } from "@/contexts/AzureADAuthContext";
 import { ChatService, ChatMessage } from "@/services/ChatService";
 import webSocketService from '@/services/WebSocketServiceEnhanced';
 import { isProduction } from '@/config/websocket';
+import { SafeText } from '@/components/ui/safe-display';
 
 export function ChatBox() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -451,20 +452,20 @@ export function ChatBox() {
                           } px-3 py-2 text-sm`}
                         >
                           <div className={`text-xs opacity-80 mb-1 ${message.senderId === user?.id ? 'text-right' : 'text-left'}`}>
-                            {message.sender}
+                            <SafeText content={message.sender} />
                           </div>
                           {(message.senderRegion || message.senderDistrict) && (
                             <div className={`text-[10px] mt-0.5 mb-1 ${message.senderId === user?.id ? 'text-right' : 'text-left'}`}
                               style={{ lineHeight: 1 }}
                             >
                               <span className="inline-block px-1.5 py-0.5 rounded bg-blue-600 text-white font-medium border border-blue-700 shadow-sm blinking-text">
-                                {message.senderRegion ? message.senderRegion : ''}
+                                <SafeText content={message.senderRegion ? message.senderRegion : ''} />
                                 {message.senderRegion && message.senderDistrict ? ', ' : ''}
-                                {message.senderDistrict ? message.senderDistrict : ''}
+                                <SafeText content={message.senderDistrict ? message.senderDistrict : ''} />
                               </span>
                             </div>
                           )}
-                          {message.text && <p className="break-words">{message.text}</p>}
+                          {message.text && <p className="break-words"><SafeText content={message.text} /></p>}
                           {message.fileUrl && message.fileName && (
                             <a
                               href={message.fileUrl}
@@ -472,7 +473,7 @@ export function ChatBox() {
                               rel="noopener noreferrer"
                               className="text-blue-600 underline break-words"
                             >
-                              {message.fileName}
+                              <SafeText content={message.fileName} />
                             </a>
                           )}
                           <div className={`text-xs opacity-60 mt-1 ${message.senderId === user?.id ? 'text-right' : 'text-left'}`}>
@@ -532,4 +533,4 @@ export function ChatBox() {
       </Card>
     </>
   );
-} 
+}

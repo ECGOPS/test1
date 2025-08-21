@@ -1,15 +1,19 @@
-import { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useData } from '@/contexts/DataContext';
+import { useAzureADAuth } from '@/contexts/AzureADAuthContext';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { format, subDays, subMonths, subYears, startOfDay, endOfDay, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfYear, endOfYear } from 'date-fns';
+import { Download, FileText, Filter, AlertTriangle, Users, Zap, Clock, TrendingUp, Table, BarChart3, Loader2 } from 'lucide-react';
+import { SafeText } from '@/components/ui/safe-display';
 import { Layout } from "@/components/layout/Layout";
-import { useAzureADAuth } from "@/contexts/AzureADAuthContext";
-import { useData } from "@/contexts/DataContext";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Button } from "@/components/ui/button";
-import { format, subDays, subMonths, subYears, startOfDay, endOfDay, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfYear, endOfYear } from "date-fns";
-import { Download, FileText, Filter, AlertTriangle, Users, Zap, Clock, TrendingUp, Table, BarChart3, Loader2 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { Label } from "@/components/ui/label";
 import {
   Table as TableComponent,
   TableBody,
@@ -28,7 +32,6 @@ import {
   DropdownMenuGroup,
   DropdownMenuCheckboxItem,
 } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
 import { 
   BarChart, 
   Bar, 
@@ -46,9 +49,7 @@ import {
   ReferenceLine
 } from 'recharts';
 import { FeederManagement } from "@/components/analytics/FeederManagement";
-import { useNavigate } from "react-router-dom";
 import { getUserRegionAndDistrict } from "@/utils/user-utils";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -59,7 +60,7 @@ import { AccessControlWrapper } from '@/components/access-control/AccessControlW
 
 import { Skeleton } from '@/components/ui/skeleton';
 import { apiRequest } from '@/lib/api';
-import { OutageData } from '@/lib/types';
+import { ControlSystemOutageData } from '@/lib/validation-schemas';
 
 const { RangePicker } = DatePicker;
 
@@ -145,10 +146,10 @@ export default function ControlSystemAnalyticsPage() {
   });
 
   // Add a new state for filtered data
-  const [filteredTableData, setFilteredTableData] = useState<OutageData[]>([]);
+  const [filteredTableData, setFilteredTableData] = useState<ControlSystemOutageData[]>([]);
 
   // Add a new state for tracking the current data
-  const [currentData, setCurrentData] = useState<OutageData[]>([]);
+  const [currentData, setCurrentData] = useState<ControlSystemOutageData[]>([]);
 
   // Add clear filters function
   const clearFilters = () => {
@@ -171,7 +172,7 @@ export default function ControlSystemAnalyticsPage() {
   const columns = [
     { id: 'occurrenceDate', label: 'Occurrence Date', sortField: 'occurrenceDate' },
     { id: 'region', label: 'Region', sortField: 'regionId' },
-    { id: 'district', label: 'District', sortField: 'districtId' },
+    { id: 'district', label: 'District/Section', sortField: 'districtId' },
     { id: 'faultType', label: 'Fault Type', sortField: 'faultType' },
     { id: 'specificFaultType', label: 'Specific Fault Type', sortField: 'specificFaultType' },
     { id: 'description', label: 'Description', sortField: 'description' },
@@ -231,13 +232,79 @@ export default function ControlSystemAnalyticsPage() {
       // Apply filters
       if (filterRegion && filterRegion !== "all") params.append('regionId', filterRegion);
       if (filterDistrict && filterDistrict !== "all") params.append('districtId', filterDistrict);
-      if (startDate && endDate) {
-        params.append('startDate', startDate.toISOString());
-        params.append('endDate', endDate.toISOString());
+      
+      // Handle date filtering for all date range options
+      let startDateParam: Date | undefined;
+      let endDateParam: Date | undefined;
+      
+      if (dateRange !== "all") {
+        const now = new Date();
+        
+        if (dateRange === "today") {
+          startDateParam = startOfDay(now);
+          endDateParam = endOfDay(now);
+        } else if (dateRange === "yesterday") {
+          const yesterday = subDays(now, 1);
+          startDateParam = startOfDay(yesterday);
+          endDateParam = endOfDay(yesterday);
+        } else if (dateRange === "7days") {
+          startDateParam = startOfDay(subDays(now, 7));
+          endDateParam = endOfDay(now);
+        } else if (dateRange === "30days") {
+          startDateParam = startOfDay(subDays(now, 30));
+          endDateParam = endOfDay(now);
+        } else if (dateRange === "90days") {
+          startDateParam = startOfDay(subDays(now, 90));
+          endDateParam = endOfDay(now);
+        } else if (dateRange === "custom" && startDate && endDate) {
+          startDateParam = startOfDay(startDate);
+          endDateParam = endOfDay(endDate);
+        } else if (dateRange === "week" && selectedWeek !== undefined && selectedWeekYear !== undefined) {
+          const yearStart = new Date(selectedWeekYear, 0, 1);
+          const firstWeekStart = startOfWeek(yearStart);
+          const weekStart = new Date(firstWeekStart);
+          weekStart.setDate(weekStart.getDate() + (selectedWeek * 7));
+          startDateParam = startOfWeek(weekStart);
+          endDateParam = endOfWeek(weekStart);
+        } else if (dateRange === "month" && selectedMonth !== undefined && selectedMonthYear !== undefined) {
+          const monthStart = new Date(selectedMonthYear, selectedMonth, 1);
+          startDateParam = startOfMonth(monthStart);
+          endDateParam = endOfMonth(monthStart);
+        } else if (dateRange === "year" && selectedYear !== undefined) {
+          startDateParam = startOfYear(new Date(selectedYear, 0, 1));
+          endDateParam = endOfYear(new Date(selectedYear, 0, 1));
+        }
+        
+        // Add date parameters to API call if we have valid dates
+        if (startDateParam && endDateParam) {
+          params.append('startDate', startDateParam.toISOString());
+          params.append('endDate', endDateParam.toISOString());
+          console.log('[ControlSystemAnalyticsPage] Adding date filter:', {
+            dateRange,
+            startDate: startDateParam.toISOString(),
+            endDate: endDateParam.toISOString()
+          });
+        }
       }
+      
       if (outageType && outageType !== "all") params.append('outageType', outageType);
       if (filterFaultType && filterFaultType !== "all") params.append('faultType', filterFaultType);
-      if (filterSpecificFaultType && filterSpecificFaultType !== "all") params.append('specificFaultType', filterSpecificFaultType);
+      if (filterSpecificFaultType && filterSpecificFaultType !== "all") {
+        params.append('specificFaultType', filterSpecificFaultType);
+        console.log('[ControlSystemAnalyticsPage] Adding specificFaultType filter:', filterSpecificFaultType);
+      }
+      
+      // Debug logging for all applied filters
+      console.log('[ControlSystemAnalyticsPage] Applied filters:', {
+        filterRegion,
+        filterDistrict,
+        dateRange,
+        startDate: startDateParam?.toISOString(),
+        endDate: endDateParam?.toISOString(),
+        outageType,
+        filterFaultType,
+        filterSpecificFaultType
+      });
       
       // Sorting
       params.append('sort', sortField);
@@ -260,7 +327,17 @@ export default function ControlSystemAnalyticsPage() {
       
       // Fetch page data
       console.log('[ControlSystemAnalyticsPage] Fetching page data with params:', params.toString());
+      console.log('[ControlSystemAnalyticsPage] Full URL:', `/api/controlOutages?${params.toString()}`);
       const res = await apiRequest(`/api/controlOutages?${params.toString()}`);
+      
+      // Debug the response structure
+      console.log('[ControlSystemAnalyticsPage] API Response:', {
+        responseType: typeof res,
+        hasData: 'data' in res,
+        dataLength: res.data?.length || res.length,
+        sampleRecord: res.data?.[0] || res[0],
+        allKeys: res.data?.[0] ? Object.keys(res.data[0]) : res[0] ? Object.keys(res[0]) : []
+      });
       
       // Handle response structure (could be array or object with data property)
       const pageData = res.data || res || [];
@@ -302,6 +379,7 @@ export default function ControlSystemAnalyticsPage() {
     selectedWeekYear,
     selectedMonthYear,
     filterFaultType,
+    filterSpecificFaultType,
     outageType,
     minTripCount,
     sortField,
@@ -458,16 +536,26 @@ export default function ControlSystemAnalyticsPage() {
   const calculateMetrics = () => {
     // Debug logging for metrics calculation
     console.log('[ControlSystemAnalyticsPage] Metrics calculation:', {
-      filteredOutagesLength: filteredOutages.length,
-      minTripCount
+      currentPageDataLength: currentPageData.length,
+      totalItems,
+      minTripCount,
+      isDataLoaded
     });
     
-    // First, filter outages based on feeder trip count if needed
-    let filteredData = [...filteredOutages];
+    // Use server-side data (currentPageData) for metrics calculation instead of filteredOutages
+    // This ensures metrics match what's displayed in the table
+    let dataForMetrics = [...currentPageData];
     
+    // If no server-side data is loaded yet, fall back to filtered outages
+    if (dataForMetrics.length === 0 && isDataLoaded) {
+      dataForMetrics = [...filteredOutages];
+      console.log('[ControlSystemAnalyticsPage] Using filtered outages for metrics (fallback):', dataForMetrics.length);
+    }
+    
+    // Apply feeder trip count filter to metrics data
     if (minTripCount > 1) {
       // Count trips per feeder
-      const feederTripCounts = filteredData.reduce((acc, outage) => {
+      const feederTripCounts = dataForMetrics.reduce((acc, outage) => {
         if (outage.feederName) {
           acc[outage.feederName] = (acc[outage.feederName] || 0) + 1;
         }
@@ -475,22 +563,28 @@ export default function ControlSystemAnalyticsPage() {
       }, {} as Record<string, number>);
 
       // Filter outages to only include those from feeders with enough trips
-      filteredData = filteredData.filter(outage => 
+      dataForMetrics = dataForMetrics.filter(outage => 
         !outage.feederName || feederTripCounts[outage.feederName] >= minTripCount
       );
+      
+      console.log('[ControlSystemAnalyticsPage] After minTripCount filter:', {
+        originalCount: currentPageData.length,
+        filteredCount: dataForMetrics.length,
+        minTripCount
+      });
     }
 
-    const totalOutages = filteredData.length;
-    const totalCustomersAffected = filteredData.reduce((sum, outage) => {
+    const totalOutages = dataForMetrics.length;
+    const totalCustomersAffected = dataForMetrics.reduce((sum, outage) => {
       const { rural = 0, urban = 0, metro = 0 } = outage.customersAffected || {};
       return sum + rural + urban + metro;
     }, 0);
     
-    const totalUnservedEnergy = filteredData.reduce((sum, outage) => 
+    const totalUnservedEnergy = dataForMetrics.reduce((sum, outage) => 
       sum + (outage.unservedEnergyMWh || 0), 0
     );
     
-    const avgOutageDuration = filteredData.reduce((sum, outage) => {
+    const avgOutageDuration = dataForMetrics.reduce((sum, outage) => {
       if (outage.occurrenceDate && outage.restorationDate) {
         const duration = new Date(outage.restorationDate).getTime() - new Date(outage.occurrenceDate).getTime();
         return sum + duration;
@@ -499,7 +593,7 @@ export default function ControlSystemAnalyticsPage() {
     }, 0) / (totalOutages || 1);
 
     // Calculate Customer Interruption Duration (CID)
-    const customerInterruptionDuration = filteredData.reduce((sum, outage) => {
+    const customerInterruptionDuration = dataForMetrics.reduce((sum, outage) => {
       if (outage.occurrenceDate && outage.restorationDate) {
         const duration = (new Date(outage.restorationDate).getTime() - new Date(outage.occurrenceDate).getTime()) / (1000 * 60 * 60); // hours
         const { rural = 0, urban = 0, metro = 0 } = outage.customersAffected || {};
@@ -509,13 +603,13 @@ export default function ControlSystemAnalyticsPage() {
     }, 0);
 
     // Calculate Customer Interruption Frequency (CIF)
-    const customerInterruptionFrequency = filteredData.reduce((sum, outage) => {
+    const customerInterruptionFrequency = dataForMetrics.reduce((sum, outage) => {
       const { rural = 0, urban = 0, metro = 0 } = outage.customersAffected || {};
       return sum + (rural > 0 ? 1 : 0) + (urban > 0 ? 1 : 0) + (metro > 0 ? 1 : 0);
     }, 0);
 
     // Calculate Repair Durations
-    const repairDurations = filteredData.reduce((sum, outage) => {
+    const repairDurations = dataForMetrics.reduce((sum, outage) => {
       if (outage.repairStartDate && outage.repairEndDate) {
         const duration = new Date(outage.repairEndDate).getTime() - new Date(outage.repairStartDate).getTime();
         return sum + duration;
@@ -524,11 +618,21 @@ export default function ControlSystemAnalyticsPage() {
     }, 0) / (totalOutages || 1);
 
     // Calculate fault type metrics
-    const faultTypeMetrics = filteredData.reduce((acc, outage) => {
+    const faultTypeMetrics = dataForMetrics.reduce((acc, outage) => {
       const type = outage.faultType || 'Unknown';
       acc[type] = (acc[type] || 0) + 1;
       return acc;
     }, {} as Record<string, number>);
+
+    console.log('[ControlSystemAnalyticsPage] Metrics calculated:', {
+      totalOutages,
+      totalCustomersAffected,
+      totalUnservedEnergy,
+      customerInterruptionDuration,
+      customerInterruptionFrequency,
+      repairDurations: repairDurations / (1000 * 60 * 60),
+      faultTypeMetrics
+    });
 
     return {
       totalOutages,
@@ -550,12 +654,19 @@ export default function ControlSystemAnalyticsPage() {
 
   // Prepare chart data
   const prepareChartData = () => {
-    // First, filter outages based on feeder trip count if needed
-    let filteredData = [...filteredOutages];
+    // Use the same data source as metrics calculation for consistency
+    let dataForCharts = [...currentPageData];
     
+    // If no server-side data is loaded yet, fall back to filtered outages
+    if (dataForCharts.length === 0 && isDataLoaded) {
+      dataForCharts = [...filteredOutages];
+      console.log('[ControlSystemAnalyticsPage] Using filtered outages for charts (fallback):', dataForCharts.length);
+    }
+    
+    // Apply feeder trip count filter to chart data
     if (minTripCount > 1) {
       // Count trips per feeder
-      const feederTripCounts = filteredData.reduce((acc, outage) => {
+      const feederTripCounts = dataForCharts.reduce((acc, outage) => {
         if (outage.feederName) {
           acc[outage.feederName] = (acc[outage.feederName] || 0) + 1;
         }
@@ -563,35 +674,43 @@ export default function ControlSystemAnalyticsPage() {
       }, {} as Record<string, number>);
 
       // Filter outages to only include those from feeders with enough trips
-      filteredData = filteredData.filter(outage => 
+      dataForCharts = dataForCharts.filter(outage => 
         !outage.feederName || feederTripCounts[outage.feederName] >= minTripCount
       );
+      
+      console.log('[ControlSystemAnalyticsPage] Chart data after minTripCount filter:', {
+        originalCount: currentPageData.length,
+        filteredCount: dataForCharts.length,
+        minTripCount
+      });
     }
 
     // Outages by type
-    const outagesByType = filteredData.reduce((acc, outage) => {
-      acc[outage.faultType] = (acc[outage.faultType] || 0) + 1;
+    const outagesByType = dataForCharts.reduce((acc, outage) => {
+      const faultType = outage.faultType || 'Unknown';
+      acc[faultType] = (acc[faultType] || 0) + 1;
       return acc;
     }, {} as Record<string, number>);
 
     // Outages by voltage level
-    const outagesByVoltage = filteredData.reduce((acc, outage) => {
+    const outagesByVoltage = dataForCharts.reduce((acc, outage) => {
       acc[outage.voltageLevel || 'Unknown'] = (acc[outage.voltageLevel || 'Unknown'] || 0) + 1;
       return acc;
     }, {} as Record<string, number>);
 
     // Monthly trend
-    const monthlyTrend = filteredData.reduce((acc, outage) => {
+    const monthlyTrend = dataForCharts.reduce((acc, outage) => {
       const month = format(new Date(outage.occurrenceDate), 'MMM yyyy');
       acc[month] = (acc[month] || 0) + 1;
       return acc;
     }, {} as Record<string, number>);
 
     // Add repair duration by type
-    const repairDurationByType = filteredData.reduce((acc, outage) => {
+    const repairDurationByType = dataForCharts.reduce((acc, outage) => {
       if (outage.repairStartDate && outage.repairEndDate) {
         const duration = (new Date(outage.repairEndDate).getTime() - new Date(outage.repairStartDate).getTime()) / (1000 * 60 * 60); // hours
-        acc[outage.faultType] = (acc[outage.faultType] || 0) + duration;
+        const faultType = outage.faultType || 'Unknown';
+        acc[faultType] = (acc[faultType] || 0) + duration;
       }
       return acc;
     }, {} as Record<string, number>);
@@ -604,18 +723,19 @@ export default function ControlSystemAnalyticsPage() {
     }, {} as Record<string, number>);
 
     // Add customer interruption duration by type
-    const customerInterruptionDurationByType = filteredData.reduce((acc, outage) => {
+    const customerInterruptionDurationByType = dataForCharts.reduce((acc, outage) => {
       if (outage.occurrenceDate && outage.restorationDate) {
         const duration = (new Date(outage.restorationDate).getTime() - new Date(outage.occurrenceDate).getTime()) / (1000 * 60 * 60); // hours
         const { rural = 0, urban = 0, metro = 0 } = outage.customersAffected || {};
         const totalCustomers = rural + urban + metro;
-        acc[outage.faultType] = (acc[outage.faultType] || 0) + (duration * totalCustomers);
+        const faultType = outage.faultType || 'Unknown';
+        acc[faultType] = (acc[faultType] || 0) + (duration * totalCustomers);
       }
       return acc;
     }, {} as Record<string, number>);
 
     // Count feeder trips
-    const feederTripCount = filteredData.reduce((acc, outage) => {
+    const feederTripCount = dataForCharts.reduce((acc, outage) => {
       if (outage.feederName) {
         if (!acc[outage.feederName]) {
           acc[outage.feederName] = {
@@ -626,12 +746,12 @@ export default function ControlSystemAnalyticsPage() {
         acc[outage.feederName].count += 1;
         acc[outage.feederName].details.push({
           date: format(new Date(outage.occurrenceDate), 'yyyy-MM-dd HH:mm'),
-          type: outage.faultType,
-          description: outage.description,
-          status: outage.status,
-          voltageLevel: outage.voltageLevel,
-                  region: safeRegions.find(r => r.id === outage.regionId)?.name || 'Unknown',
-        district: safeDistricts.find(d => d.id === outage.districtId)?.name || 'Unknown'
+          type: outage.faultType || 'Unknown',
+          description: outage.description || '',
+          status: outage.status || '',
+          voltageLevel: outage.voltageLevel || '',
+          region: safeRegions.find(r => r.id === outage.regionId)?.name || 'Unknown',
+          district: safeDistricts.find(d => d.id === outage.districtId)?.name || 'Unknown'
         });
       }
       return acc;
@@ -639,12 +759,15 @@ export default function ControlSystemAnalyticsPage() {
 
     // Convert to array and sort by trip count
     const mostTrippedFeeders = Object.entries(feederTripCount)
-      .filter(([_, data]) => data.count >= 2) // Always filter for 2 or more trips
-      .map(([name, data]) => ({
-        name,
-        count: data.count,
-        details: data.details.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-      }))
+      .filter(([_, data]) => (data as { count: number; details: any[] }).count >= 2) // Always filter for 2 or more trips
+      .map(([name, data]) => {
+        const typedData = data as { count: number; details: any[] };
+        return {
+          name,
+          count: typedData.count,
+          details: typedData.details.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+        };
+      })
       .sort((a, b) => b.count - a.count);
 
     // Calculate pagination
@@ -652,6 +775,16 @@ export default function ControlSystemAnalyticsPage() {
     const totalPages = Math.ceil(totalFeeders / feedersPerPage);
     const startIndex = (feederPage - 1) * feedersPerPage;
     const paginatedFeeders = mostTrippedFeeders.slice(startIndex, startIndex + feedersPerPage);
+
+    console.log('[ControlSystemAnalyticsPage] Chart data prepared:', {
+      dataSource: 'currentPageData',
+      dataLength: dataForCharts.length,
+      outagesByType: Object.keys(outagesByType).length,
+      outagesByVoltage: Object.keys(outagesByVoltage).length,
+      monthlyTrend: Object.keys(monthlyTrend).length,
+      totalFeeders,
+      paginatedFeeders: paginatedFeeders.length
+    });
 
     return {
       byType: Object.entries(outagesByType).map(([name, value]) => ({ name, value })),
@@ -682,7 +815,7 @@ export default function ControlSystemAnalyticsPage() {
     const allColumns = [
       { id: 'occurrenceDate', label: 'Occurrence Date', accessor: (outage: any) => formatDate(outage.occurrenceDate) },
           { id: 'region', label: 'Region', accessor: (outage: any) => safeRegions.find(r => r.id === outage.regionId)?.name || '' },
-    { id: 'district', label: 'District', accessor: (outage: any) => safeDistricts.find(d => d.id === outage.districtId)?.name || '' },
+          { id: 'district', label: 'District/Section', accessor: (outage: any) => safeDistricts.find(d => d.id === outage.districtId)?.name || '' },
       { id: 'faultType', label: 'Fault Type', accessor: (outage: any) => outage.faultType || '' },
       { id: 'specificFaultType', label: 'Specific Fault Type', accessor: (outage: any) => outage.specificFaultType || '' },
       { id: 'description', label: 'Description', accessor: (outage: any) => outage.description || '' },
@@ -765,8 +898,19 @@ export default function ControlSystemAnalyticsPage() {
     // Get headers from visible columns
     const headers = visibleColumnDefinitions.map(col => col.label);
 
+    // Use currentPageData instead of filteredOutages for CSV export
+    // This ensures we export the data that's currently displayed in the table
+    const dataToExport = currentPageData.length > 0 ? currentPageData : filteredOutages;
+    
+    console.log('[ControlSystemAnalyticsPage] CSV Export:', {
+      currentPageDataLength: currentPageData.length,
+      filteredOutagesLength: filteredOutages.length,
+      dataToExportLength: dataToExport.length,
+      visibleColumns: Object.keys(visibleColumns).filter(key => visibleColumns[key as keyof typeof visibleColumns])
+    });
+
     // Generate data rows
-    const dataRows = filteredOutages.map(outage => {
+    const dataRows = dataToExport.map(outage => {
       return visibleColumnDefinitions
         .map(col => `"${col.accessor(outage)}"`)
         .join(',');
@@ -781,6 +925,9 @@ export default function ControlSystemAnalyticsPage() {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    
+    // Clean up the URL object
+    URL.revokeObjectURL(url);
   };
 
   const renderChart = (data: any[], dataKey: string = 'value', nameKey: string = 'name') => {
@@ -1632,7 +1779,7 @@ export default function ControlSystemAnalyticsPage() {
                   </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label>District</Label>
+                  <Label>District/Section</Label>
                   <Select
                     value={filterDistrict || "all"}
                     onValueChange={handleDistrictChange}

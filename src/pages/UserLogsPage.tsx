@@ -123,7 +123,7 @@ export default function UserLogsPage() {
   };
 
   const exportToCSV = () => {
-    const headers = ["Region", "District", "Timestamp", "User", "Role", "Action", "Entity Type", "Details"];
+    const headers = ["Region", "District/Section", "Timestamp", "User", "Role", "Action", "Entity Type", "Details"];
     const csvContent = [
       headers.join(","),
       ...logs.map(log => [
@@ -338,7 +338,7 @@ export default function UserLogsPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Region</TableHead>
-                  <TableHead>District</TableHead>
+                  <TableHead>District/Section</TableHead>
                   <TableHead>Timestamp</TableHead>
                   <TableHead>User</TableHead>
                   <TableHead>Role</TableHead>

@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { MapPin, Navigation, Info, Filter, Search, X } from 'lucide-react';
 import { useData } from '@/contexts/DataContext';
 import DOMPurify from 'dompurify';
+import { SafeHTML } from '@/components/ui/safe-display';
 
 interface VITMapViewProps {
   assets: VITAsset[];
@@ -302,7 +303,7 @@ export function VITMapView({ assets, onAssetClick, selectedRegion, selectedDistr
               
               // Status
               const statusP = document.createElement('p');
-              statusP.style.cssText = 'font-size: 12px; color: #6b7280; margin-bottom: 8px;';
+              statusP.style.cssText = 'font-size: 12px; color: #6b7280; margin-bottom: 4px;';
               statusP.innerHTML = DOMPurify.sanitize(`<strong>Status:</strong> ${asset.status || 'Not specified'}`);
               container.appendChild(statusP);
               
@@ -414,7 +415,7 @@ export function VITMapView({ assets, onAssetClick, selectedRegion, selectedDistr
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <MapPin className="h-5 w-5" />
-            VIT Assets Map
+            Switchgear Assets Map
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -434,7 +435,7 @@ export function VITMapView({ assets, onAssetClick, selectedRegion, selectedDistr
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <MapPin className="h-5 w-5" />
-            VIT Assets Map
+            Switchgear Assets Map
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -466,11 +467,11 @@ export function VITMapView({ assets, onAssetClick, selectedRegion, selectedDistr
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <MapPin className="h-5 w-5" />
-          VIT Assets Map
-          <Badge variant="secondary" className="ml-2">
+              <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <MapPin className="h-5 w-5" />
+            Switchgear Assets Map
+            <Badge variant="secondary" className="ml-2">
             {assetsWithCoordinates.length} assets
             {(mapSearchTerm || mapSelectedRegion !== "all" || mapSelectedDistrict !== "all" || mapSelectedType !== "all") && 
               totalAssetsWithCoordinates !== assetsWithCoordinates.length && (
@@ -485,7 +486,7 @@ export function VITMapView({ assets, onAssetClick, selectedRegion, selectedDistr
         {assetsWithCoordinates.length === 0 ? (
           <div className="text-center py-8 text-muted-foreground">
             <MapPin className="h-12 w-12 mx-auto mb-4 opacity-50" />
-            <p>No VIT assets with valid coordinates found.</p>
+            <p>No switchgear assets with valid coordinates found.</p>
             {filteredAssets.length > 0 && (
               <p className="text-sm mt-2">
                 {filteredAssets.length} assets found but none have GPS coordinates.

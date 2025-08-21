@@ -75,7 +75,7 @@ export default function VITInspectionDetailsPage() {
             <div className="text-center">
               <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary mx-auto mb-4"></div>
               <p className="text-muted-foreground">
-                {isLoadingVITAssets ? 'Loading VIT data...' : 'Waiting for VIT assets...'}
+                {isLoadingVITAssets ? 'Loading switchgear data...' : 'Waiting for switchgear assets...'}
               </p>
             </div>
           </div>
@@ -93,7 +93,7 @@ export default function VITInspectionDetailsPage() {
             <div className="text-center">
               <p className="text-lg text-muted-foreground mb-4">Asset not found</p>
               <Button onClick={() => navigate("/asset-management/vit-inspection")}>
-                Back to VIT Assets
+                Back to Switchgear Assets
               </Button>
             </div>
           </div>
@@ -114,7 +114,7 @@ export default function VITInspectionDetailsPage() {
             >
               <ChevronLeft className="h-4 w-4" />
             </Button>
-            <h1 className="text-3xl font-bold tracking-tight">VIT Asset Details</h1>
+            <h1 className="text-3xl font-bold tracking-tight">Switchgear Asset Details</h1>
           </div>
           
           <div className="space-y-6">

@@ -230,7 +230,7 @@ export function Navbar() {
                             )
                           }
                         >
-                          VITs Inspection
+                          Outdoor Switchgear Inspections
                         </NavLink>
                         <NavLink 
                           to="/asset-management/overhead-line" 

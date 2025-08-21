@@ -10,6 +10,7 @@ import { toast } from '@/components/ui/sonner';
 import { apiRequest } from '@/lib/api';
 import { Edit, Trash2, Eye, User as UserIcon } from 'lucide-react';
 import { Table, TableHeader, TableBody, TableCell, TableHead, TableRow } from '@/components/ui/table';
+import { SafeText } from '@/components/ui/safe-display';
 
 interface ActiveUser {
   id: string;
@@ -68,13 +69,17 @@ export function ActiveUsers() {
               <TableRow key={user.id}>
                 <TableCell>
                   <div>
-                    <div className="font-medium">{user.name || 'N/A'}</div>
-                    <div className="text-sm text-muted-foreground">{user.email}</div>
+                    <div className="font-medium">
+                      <SafeText content={user.name || 'N/A'} />
+                    </div>
+                    <div className="text-sm text-muted-foreground">
+                      <SafeText content={user.email} />
+                    </div>
                   </div>
                 </TableCell>
                 <TableCell>
                   <Badge variant="outline">
-                    {user.role.replace('_', ' ')}
+                    <SafeText content={user.role.replace('_', ' ')} />
                   </Badge>
                 </TableCell>
                 <TableCell>
@@ -83,12 +88,14 @@ export function ActiveUsers() {
                     user.status === 'idle' ? 'secondary' :
                     'outline'
                   }>
-                    {user.status}
+                    <SafeText content={user.status} />
                   </Badge>
                 </TableCell>
-                <TableCell>{user.ipAddress || 'unknown'}</TableCell>
                 <TableCell>
-                  {new Date(user.lastActive).toLocaleString()}
+                  <SafeText content={user.ipAddress || 'unknown'} />
+                </TableCell>
+                <TableCell>
+                  <SafeText content={new Date(user.lastActive).toLocaleString()} />
                 </TableCell>
               </TableRow>
             ))}

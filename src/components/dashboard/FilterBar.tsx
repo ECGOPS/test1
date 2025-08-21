@@ -335,7 +335,7 @@ export function FilterBar({
               </div>
               
               <div>
-                <Label htmlFor="district-select-basic" className="text-xs text-muted-foreground">District</Label>
+                <Label htmlFor="district-select-basic" className="text-xs text-muted-foreground">District/Section</Label>
                 <Select 
                   value={selectedDistrict} 
                   onValueChange={setSelectedDistrict}

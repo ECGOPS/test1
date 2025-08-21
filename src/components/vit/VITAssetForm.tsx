@@ -886,7 +886,7 @@ export function VITAssetForm({ asset, onSubmit, onCancel }: VITAssetFormProps) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{asset ? "Edit VIT Asset" : "Add New VIT Asset"}</CardTitle>
+        <CardTitle>{asset ? "Edit Switchgear Asset" : "Add New Switchgear Asset"}</CardTitle>
       </CardHeader>
       <CardContent className="bg-card">
         <form id="vit-asset-form" onSubmit={handleSubmit} className="space-y-6">
@@ -913,7 +913,7 @@ export function VITAssetForm({ asset, onSubmit, onCancel }: VITAssetFormProps) {
             </div>
             
             <div className="space-y-2">
-              <Label htmlFor="district">District *</Label>
+                              <Label htmlFor="district">District/Section *</Label>
               <Select 
                 value={districtId} 
                 onValueChange={handleDistrictChange}
@@ -1155,7 +1155,7 @@ export function VITAssetForm({ asset, onSubmit, onCancel }: VITAssetFormProps) {
             <div className="mt-4">
               <LocationMap 
                 coordinates={gpsCoordinates} 
-                assetName={`VIT Asset ${serialNumber}`}
+                assetName={`Switchgear Asset ${serialNumber}`}
                 onLocationChange={(lat, lng) => setGpsCoordinates(`${lat.toFixed(6)},${lng.toFixed(6)}`)}
                 isEditable={true}
               />
@@ -1260,7 +1260,7 @@ export function VITAssetForm({ asset, onSubmit, onCancel }: VITAssetFormProps) {
           <DialogHeader>
             <DialogTitle>Take Photo</DialogTitle>
             <DialogDescription>
-              Take a photo of the VIT asset using your camera. Make sure the asset is clearly visible and well-lit.
+              Take a photo of the switchgear asset using your camera. Make sure the asset is clearly visible and well-lit.
             </DialogDescription>
             {cameraError && (
               <p className="text-sm text-red-500 mt-2">

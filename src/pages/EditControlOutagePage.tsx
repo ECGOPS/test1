@@ -302,7 +302,7 @@ export default function EditControlOutagePage() {
                        </Select>
                      </div>
                      <div className="space-y-2">
-                       <Label htmlFor="districtId">District</Label>
+                       <Label htmlFor="districtId">District/Section</Label>
                        <Select value={formData.districtId || ''} onValueChange={(value) => handleSelectChange('districtId', value)} disabled={user?.role === "district_engineer" || user?.role === "technician" || !formData.regionId}>
                          <SelectTrigger className="h-10"><SelectValue placeholder="Select district" /></SelectTrigger>
                          <SelectContent>{filteredDistricts.map(d => (<SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>))}</SelectContent>

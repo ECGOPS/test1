@@ -685,8 +685,8 @@ export default function VITInspectionPage() {
         <div className="container py-8">
         <div className="flex justify-between items-center mb-6">
           <div>
-            <h1 className="text-3xl font-bold text-gray-900">VIT Asset Management</h1>
-            <p className="text-gray-600 mt-2">Manage VIT assets and inspections</p>
+                      <h1 className="text-3xl font-bold text-gray-900">Outdoor Switchgear Asset Management</h1>
+          <p className="text-gray-600 mt-2">Manage switchgear assets and inspections</p>
             
             {/* Offline Status Indicator */}
             <div className="flex items-center gap-4 mt-3">
@@ -745,14 +745,14 @@ export default function VITInspectionPage() {
               onClick={() => setIsAssetFormOpen(true)}
               className="bg-blue-600 hover:bg-blue-700"
             >
-              Add VIT Asset
+                                Add Switchgear Asset
             </Button> */}
           </div>
         </div>
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
           <TabsList className="grid grid-cols-3 w-full max-w-md">
-            <TabsTrigger value="assets">VIT Assets</TabsTrigger>
+                            <TabsTrigger value="assets">Switchgear Assets</TabsTrigger>
             <TabsTrigger value="inspections">Inspection Records</TabsTrigger>
             <TabsTrigger value="map">Map View</TabsTrigger>
           </TabsList>
@@ -1039,12 +1039,12 @@ export default function VITInspectionPage() {
         }}>
           <SheetContent className="w-full sm:max-w-xl overflow-y-auto">
             <SheetHeader>
-              <SheetTitle>{selectedAsset ? "Edit VIT Asset" : "Add New VIT Asset"}</SheetTitle>
-              <SheetDescription>
-                {selectedAsset 
-                  ? "Update the information for this VIT asset" 
-                  : "Fill in the details to add a new VIT asset"}
-              </SheetDescription>
+                              <SheetTitle>{selectedAsset ? "Edit Switchgear Asset" : "Add New Switchgear Asset"}</SheetTitle>
+                <SheetDescription>
+                  {selectedAsset
+                    ? "Update the information for this switchgear asset"
+                    : "Fill in the details to add a new switchgear asset"}
+                </SheetDescription>
             </SheetHeader>
             <div className="mt-6">
               <VITAssetForm 

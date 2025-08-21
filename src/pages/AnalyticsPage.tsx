@@ -174,7 +174,7 @@ export default function AnalyticsPage() {
 
   const columnOptions = [
     { id: 'region', label: 'Region' },
-    { id: 'district', label: 'District' },
+    { id: 'district', label: 'District/Section' },
     { id: 'occurrenceDate', label: 'Occurrence Date' },
     { id: 'typeOfOutage', label: 'Type of Outage' }, // moved before status
     { id: 'specificFaultType', label: 'Specific Fault Type' }, // moved before status
@@ -1340,7 +1340,7 @@ export default function AnalyticsPage() {
   
   const exportDetailed = () => {
     const headers = [
-      'ID', 'Type', 'Region', 'District', 'Occurrence Date', 'Restoration Date', 
+      'ID', 'Type', 'Region', 'District/Section', 'Occurrence Date', 'Restoration Date', 
       'Status', 'Fault Type', 'Specific Fault Type', 'Duration (hours)', 'Created By', 'Created At',
       // Common fields for both types
       'Rural Customers Affected', 'Urban Customers Affected', 'Metro Customers Affected',
@@ -1350,8 +1350,17 @@ export default function AnalyticsPage() {
       'Load (MW)', 'Unserved Energy (MWh)', 'Area Affected', 'Reason', 'Control Panel Indications'
     ];
     
-    // Use filteredFaults instead of all faults
-    const dataRows = filteredFaults.map((fault: any) => {
+    // Use paginatedFaults when available, fallback to filteredFaults for detailed export
+    const dataToExport = paginatedFaults.length > 0 ? paginatedFaults : filteredFaults;
+    
+    console.log('[AnalyticsPage] Detailed CSV Export:', {
+      paginatedFaultsLength: paginatedFaults.length,
+      filteredFaultsLength: filteredFaults.length,
+      dataToExportLength: dataToExport.length,
+      dataSource: paginatedFaults.length > 0 ? 'paginatedFaults' : 'filteredFaults'
+    });
+    
+    const dataRows = dataToExport.map((fault: any) => {
       // Properly identify the fault type
       const isOP5Fault = 'faultLocation' in fault || 'substationName' in fault || fault.type === 'OP5';
       const type = isOP5Fault ? 'OP5 Fault' : 'Control Outage';
@@ -1453,6 +1462,9 @@ export default function AnalyticsPage() {
     link.click();
     document.body.removeChild(link);
     
+    // Clean up the URL object
+    URL.revokeObjectURL(url);
+    
     // Show success toast with breakdown of exported records
     const op5Count = dataRows.filter(row => row[1] === 'OP5 Fault').length;
     const controlCount = dataRows.filter(row => row[1] === 'Control Outage').length;
@@ -1464,16 +1476,38 @@ export default function AnalyticsPage() {
 
   const exportToPDF = async () => {
     try {
-      // Log the initial filtered faults
-      console.log('Initial filteredFaults:', {
-        total: filteredFaults.length,
-        op5Count: filteredFaults.filter(f => 'faultLocation' in f || 'substationName' in f || 'substationNo' in f).length,
-        controlCount: filteredFaults.filter(f => !('faultLocation' in f || 'substationName' in f || 'substationNo' in f)).length,
-        sampleFaults: filteredFaults.slice(0, 2)
+      // Use paginatedFaults when available, fallback to filteredFaults
+      // This ensures we export the data that's currently being displayed
+      const dataToExport = paginatedFaults.length > 0 ? paginatedFaults : filteredFaults;
+      
+      console.log('[AnalyticsPage] PDF Export:', {
+        paginatedFaultsLength: paginatedFaults.length,
+        filteredFaultsLength: filteredFaults.length,
+        dataToExportLength: dataToExport.length,
+        dataSource: paginatedFaults.length > 0 ? 'paginatedFaults' : 'filteredFaults',
+        currentPageData: currentPageData,
+        overviewRecentFaultsTab
       });
 
-      // Ensure we're using the filtered data
-      const dataToExport = filteredFaults.map(fault => {
+      if (dataToExport.length === 0) {
+        toast({
+          title: "No Data Available",
+          description: "No data matches the current filters to export.",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      // Log the initial data being exported
+      console.log('Initial export data:', {
+        total: dataToExport.length,
+        op5Count: dataToExport.filter(f => 'faultLocation' in f || 'substationName' in f || 'substationNo' in f).length,
+        controlCount: dataToExport.filter(f => !('faultLocation' in f || 'substationName' in f || 'substationNo' in f)).length,
+        sampleFaults: dataToExport.slice(0, 2)
+      });
+
+      // Process the data for export
+      const processedData = dataToExport.map(fault => {
         // Log each fault being processed
         console.log('Processing fault:', {
           id: fault.id,
@@ -1514,15 +1548,15 @@ export default function AnalyticsPage() {
 
       // Log the final data being exported
       console.log('Final export data:', {
-        totalRecords: dataToExport.length,
-        op5Faults: dataToExport.filter(f => f.type === 'OP5 Fault').length,
-        controlOutages: dataToExport.filter(f => f.type === 'Control Outage').length,
-        sampleOP5: dataToExport.find(f => f.type === 'OP5 Fault'),
-        sampleControl: dataToExport.find(f => f.type === 'Control Outage')
+        totalRecords: processedData.length,
+        op5Faults: processedData.filter(f => f.type === 'OP5 Fault').length,
+        controlOutages: processedData.filter(f => f.type === 'Control Outage').length,
+        sampleOP5: processedData.find(f => f.type === 'OP5 Fault'),
+        sampleControl: processedData.find(f => f.type === 'Control Outage')
       });
 
       await exportAnalyticsToPDF(
-        dataToExport,
+        processedData,
         reliabilityIndices,
         dateRange,
         startDate,
@@ -1534,11 +1568,11 @@ export default function AnalyticsPage() {
       );
 
       // Show success toast with breakdown of exported records
-      const op5Count = dataToExport.filter(fault => fault.type === 'OP5 Fault').length;
-      const controlCount = dataToExport.filter(fault => fault.type === 'Control Outage').length;
+      const op5Count = processedData.filter(fault => fault.type === 'OP5 Fault').length;
+      const controlCount = processedData.filter(fault => fault.type === 'Control Outage').length;
       toast({
         title: "Export Successful",
-        description: `Exported ${dataToExport.length} records (${op5Count} OP5, ${controlCount} Control) to PDF.`,
+        description: `Exported ${processedData.length} records (${op5Count} OP5, ${controlCount} Control) to PDF.`,
       });
     } catch (error) {
       console.error("Error exporting to PDF:", error);
@@ -1552,10 +1586,18 @@ export default function AnalyticsPage() {
   
   const exportMaterialsToCSV = () => {
     try {
-      console.log('Starting material export with faults:', filteredFaults);
+      // Use paginatedFaults when available, fallback to filteredFaults for materials export
+      const dataToExport = paginatedFaults.length > 0 ? paginatedFaults : filteredFaults;
+      
+      console.log('[AnalyticsPage] Materials CSV Export:', {
+        paginatedFaultsLength: paginatedFaults.length,
+        filteredFaultsLength: filteredFaults.length,
+        dataToExportLength: dataToExport.length,
+        dataSource: paginatedFaults.length > 0 ? 'paginatedFaults' : 'filteredFaults'
+      });
 
       // Get all OP5 faults with materials used
-      const faultsWithMaterials = filteredFaults.filter(fault => {
+      const faultsWithMaterials = dataToExport.filter(fault => {
         const isOP5Fault = 'faultLocation' in fault || 'substationName' in fault || fault.type === 'OP5';
         const hasMaterials = Array.isArray(fault.materialsUsed) && fault.materialsUsed.length > 0;
         if (isOP5Fault && hasMaterials) {
@@ -1659,6 +1701,9 @@ export default function AnalyticsPage() {
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
+      
+      // Clean up the URL object
+      URL.revokeObjectURL(url);
 
       toast({
         title: "Export Successful",
@@ -1977,8 +2022,19 @@ export default function AnalyticsPage() {
   
   // Function to export only the recent faults shown in the overview table
   const exportRecentFaultsToCSV = () => {
-    // Get the latest filtered faults
-    const dataToExport = filteredFaults || [];
+    // Use paginatedFaults instead of filteredFaults to export the data currently displayed in the table
+    // Fallback to filteredFaults if paginatedFaults is empty
+    const dataToExport = paginatedFaults.length > 0 ? paginatedFaults : filteredFaults;
+    
+    console.log('[AnalyticsPage] CSV Export:', {
+      paginatedFaultsLength: paginatedFaults.length,
+      filteredFaultsLength: filteredFaults.length,
+      dataToExportLength: dataToExport.length,
+      currentPageData: currentPageData,
+      overviewRecentFaultsTab,
+      dataSource: paginatedFaults.length > 0 ? 'paginatedFaults' : 'filteredFaults',
+      sampleData: dataToExport.slice(0, 2)
+    });
     
     if (dataToExport.length === 0) {
       toast({
@@ -2099,6 +2155,9 @@ export default function AnalyticsPage() {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    
+    // Clean up the URL object
+    URL.revokeObjectURL(url);
 
     toast({
       title: "Export Successful",
@@ -2352,7 +2411,7 @@ export default function AnalyticsPage() {
             </div>
             {/* District Select */}
             <div>
-              <Label htmlFor="district-select" className="text-xs text-muted-foreground">District</Label>
+              <Label htmlFor="district-select" className="text-xs text-muted-foreground">District/Section</Label>
               <Select
                 value={selectedDistrict}
                 onValueChange={handleDistrictChange}
@@ -3261,7 +3320,7 @@ export default function AnalyticsPage() {
                       <TableHeader>
                         <TableRow>
                           {visibleColumns.region && <TableHead className="text-xs sm:text-sm">Region</TableHead>}
-                          {visibleColumns.district && <TableHead className="text-xs sm:text-sm">District</TableHead>}
+                          {visibleColumns.district && <TableHead className="text-xs sm:text-sm">District/Section</TableHead>}
                           {visibleColumns.occurrenceDate && <TableHead className="text-xs sm:text-sm">Occurrence Date</TableHead>}
                           {visibleColumns.typeOfOutage && <TableHead className="text-xs sm:text-sm">Type of Outage</TableHead>} {/* moved before status */}
                           {visibleColumns.specificFaultType && <TableHead className="text-xs sm:text-sm">Specific Fault Type</TableHead>} {/* moved before status */}

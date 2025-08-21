@@ -88,7 +88,7 @@ export function LocationMap({ coordinates, assetName, onLocationChange, isEditab
     const markerView = new google.maps.marker.AdvancedMarkerElement({
       map,
       position,
-      title: assetName || 'VIT Asset Location',
+              title: assetName || 'Switchgear Asset Location',
       gmpDraggable: isEditable,
       gmpClickable: true,
       content: pinElement

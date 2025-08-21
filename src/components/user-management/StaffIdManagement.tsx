@@ -774,7 +774,7 @@ Admin User,system_admin,,,ECGADMIN`;
               </div>
 
               <div className="space-y-2">
-                <Label>Filter by District</Label>
+                <Label>Filter by District/Section</Label>
                 <Select value={districtFilter} onValueChange={setDistrictFilter}>
                   <SelectTrigger className="w-full">
                     <SelectValue placeholder="Select district" />
@@ -909,7 +909,7 @@ Admin User,system_admin,,,ECGADMIN`;
                   </div>
                   {(newEntry.role === "district_engineer" || newEntry.role === "technician" || newEntry.role === "district_manager") && newEntry.region && (
                     <div>
-                      <Label>District</Label>
+                      <Label>District/Section</Label>
                       <Select
                         value={newEntry.district}
                         onValueChange={(value) => setNewEntry({ ...newEntry, district: value })}
@@ -968,7 +968,7 @@ Admin User,system_admin,,,ECGADMIN`;
                     <TableHead className="whitespace-nowrap">Name</TableHead>
                     <TableHead className="whitespace-nowrap">Role</TableHead>
                     <TableHead className="whitespace-nowrap">Region</TableHead>
-                    <TableHead className="whitespace-nowrap">District</TableHead>
+                    <TableHead className="whitespace-nowrap">District/Section</TableHead>
                     <TableHead className="whitespace-nowrap">Actions</TableHead>
                   </TableRow>
                 </TableHeader>

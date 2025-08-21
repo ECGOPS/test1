@@ -756,7 +756,7 @@ export default function LoadMonitoringPage() {
         ['Blue Phase Bulk Load', `${typeof record.bluePhaseBulkLoad === 'number' ? record.bluePhaseBulkLoad.toFixed(2) : '0.00'} A`],
         ['Average Current', `${typeof record.averageCurrent === 'number' ? record.averageCurrent.toFixed(2) : '0.00'} A`],
         ['Percentage Load', `${typeof record.percentageLoad === 'number' ? record.percentageLoad.toFixed(2) : '0.00'}%`],
-        ['Maximum Full Load', `${typeof record.percentageLoad === 'number' ? record.percentageLoad.toFixed(2) : '0.00'}%`],
+        ['Percentage Loading', `${typeof record.percentageLoad === 'number' ? record.percentageLoad.toFixed(2) : '0.00'}%`],
         ['10% Rated Neutral', `${typeof record.tenPercentFullLoadNeutral === 'number' ? record.tenPercentFullLoadNeutral.toFixed(2) : '0.00'} A`],
         ['Calculated Neutral', `${typeof record.calculatedNeutral === 'number' ? record.calculatedNeutral.toFixed(2) : '0.00'} A`]
       ];
@@ -785,10 +785,10 @@ export default function LoadMonitoringPage() {
         font: boldFont,
       });
 
-      // Add Maximum Full Load status
+      // Add Percentage Loading status
       currentY -= lineHeight;
       const maxFullLoadStatus = typeof record.percentageLoad === 'number' && record.percentageLoad >= 100 ? "OVERLOAD" : "OKAY";
-      page.drawText(`Maximum Full Load Status: ${maxFullLoadStatus}`, {
+      page.drawText(`Percentage Loading Status: ${maxFullLoadStatus}`, {
         x: margin,
         y: currentY,
         size: 14,
@@ -838,7 +838,7 @@ export default function LoadMonitoringPage() {
       ["Region", record.region],
       ["District", record.district],
       ["Location", record.location],
-      ["Rating (KVA)", record.rating],
+              ["Rating (kVA)", record.rating],
       ["Peak Load Status", record.peakLoadStatus],
       [],
       ["Feeder Legs Information"],
@@ -904,7 +904,7 @@ export default function LoadMonitoringPage() {
       "Region",
       "District",
       "Location",
-      "Rating (KVA)",
+              "Rating (kVA)",
       "Peak Load Status",
       "Created By",
       "Rated Load (A)",
@@ -1176,7 +1176,7 @@ export default function LoadMonitoringPage() {
               user?.role === 'system_admin' || 
               user?.role === 'regional_engineer') && (
               <div className="space-y-2">
-                <Label>District</Label>
+                <Label>District/Section</Label>
                 <div className="w-full">
                   <Select
                     value={selectedDistrict}
@@ -1339,9 +1339,9 @@ export default function LoadMonitoringPage() {
                       <TableHead className="whitespace-nowrap">Time</TableHead>
                       <TableHead className="whitespace-nowrap">Substation</TableHead>
                       <TableHead className="whitespace-nowrap">Region</TableHead>
-                      <TableHead className="whitespace-nowrap">District</TableHead>
-                      <TableHead className="whitespace-nowrap">Rating (KVA)</TableHead>
-                      <TableHead className="whitespace-nowrap">Maximum Full Load</TableHead>
+                      <TableHead className="whitespace-nowrap">District/Section</TableHead>
+                      <TableHead className="whitespace-nowrap">Rating (kVA)</TableHead>
+                      <TableHead className="whitespace-nowrap">Percentage Loading</TableHead>
                       <TableHead className="whitespace-nowrap">Full Load Status</TableHead>
                       <TableHead className="whitespace-nowrap">Peak Status</TableHead>
                       <TableHead className="whitespace-nowrap">Created By</TableHead>

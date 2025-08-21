@@ -563,7 +563,7 @@ export function ControlSystemOutageForm({ defaultRegionId = "", defaultDistrictI
             </div>
             
             <div className="space-y-3">
-              <Label htmlFor="district" className="text-base font-medium">District</Label>
+                              <Label htmlFor="district" className="text-base font-medium">District/Section</Label>
               <Select 
                 value={districtId} 
                 onValueChange={(value) => {

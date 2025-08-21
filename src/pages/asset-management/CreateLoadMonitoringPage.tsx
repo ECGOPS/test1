@@ -522,7 +522,7 @@ export default function CreateLoadMonitoringPage() {
                   </div>
                   {/* District Select */}
                   <div className="space-y-2">
-                    <Label htmlFor="district">District</Label>
+                    <Label htmlFor="district">District/Section</Label>
                     <Select
                       value={formData.districtId || ""}
                       onValueChange={handleDistrictChange}
@@ -609,7 +609,7 @@ export default function CreateLoadMonitoringPage() {
                     </div>
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="rating">Rating (KVA)</Label>
+                    <Label htmlFor="rating">Rating (kVA)</Label>
                     <Input
                       id="rating"
                       type="number"

@@ -9,6 +9,7 @@ import { format } from 'date-fns';
 import { Table, TableHeader, TableBody, TableCell, TableHead, TableRow } from '@/components/ui/table';
 import { Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { ActiveUsers } from './ActiveUsers';
+import { SafeText } from '@/components/ui/safe-display';
 
 const severityColors = {
   low: 'bg-blue-500',
@@ -207,11 +208,11 @@ export function SecurityMonitoring() {
                     }}
                   />
                 </TableCell>
-                <TableCell>{new Date(event.timestamp).toLocaleString()}</TableCell>
-                <TableCell>{event.eventType}</TableCell>
-                <TableCell>{event.details}</TableCell>
-                <TableCell>{event.metadata?.ipAddress || 'unknown'}</TableCell>
-                <TableCell>{event.userId}</TableCell>
+                                      <TableCell>{new Date(event.timestamp).toLocaleString()}</TableCell>
+                      <TableCell><SafeText content={event.eventType} /></TableCell>
+                      <TableCell><SafeText content={event.details} /></TableCell>
+                      <TableCell><SafeText content={event.metadata?.ipAddress || 'unknown'} /></TableCell>
+                      <TableCell><SafeText content={event.userId} /></TableCell>
                 <TableCell>
                   <Badge variant={
                     event.severity === 'critical' ? 'destructive' :
@@ -219,7 +220,7 @@ export function SecurityMonitoring() {
                     event.severity === 'medium' ? 'secondary' :
                     'outline'
                   }>
-                    {event.severity}
+                    <SafeText content={event.severity} />
                   </Badge>
                 </TableCell>
                 <TableCell>
@@ -229,7 +230,7 @@ export function SecurityMonitoring() {
                     event.status === 'resolved' ? 'outline' :
                     'outline'
                   }>
-                    {event.status}
+                    <SafeText content={event.status} />
                   </Badge>
                 </TableCell>
                 <TableCell>

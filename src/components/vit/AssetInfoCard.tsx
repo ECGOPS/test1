@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useAzureADAuth } from '@/contexts/AzureADAuthContext';
 import { VITAsset } from '@/lib/types';
 import { Button } from '@/components/ui/button';
@@ -12,12 +12,7 @@ import { Eye, Edit, MapPin, Zap } from 'lucide-react';
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { LocationMap } from "./LocationMap";
 import { PhotoService } from '@/services/PhotoService';
-
-interface AssetInfoCardProps {
-  asset: VITAsset;
-  getRegionName: (id: string) => string;
-  getDistrictName: (id: string) => string;
-}
+import { SafeText } from '@/components/ui/safe-display';
 
 const formatDate = (timestamp: any) => {
   if (!timestamp) return "Not available";
@@ -32,6 +27,12 @@ const formatDate = (timestamp: any) => {
   return !isNaN(date.getTime()) ? date.toLocaleString() : "Invalid date";
 };
 
+interface AssetInfoCardProps {
+  asset: VITAsset;
+  getRegionName: (id: string) => string;
+  getDistrictName: (id: string) => string;
+}
+
 export const AssetInfoCard = ({ asset, getRegionName, getDistrictName }: AssetInfoCardProps) => {
   const [isPhotoDialogOpen, setIsPhotoDialogOpen] = useState(false);
   const [creatorName, setCreatorName] = useState<string>(asset.createdBy || "Unknown");
@@ -43,55 +44,55 @@ export const AssetInfoCard = ({ asset, getRegionName, getDistrictName }: AssetIn
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
             <div>
               <h3 className="font-semibold">Region</h3>
-              <p>{asset.region}</p>
+              <p><SafeText content={asset.region} /></p>
             </div>
             <div>
               <h3 className="font-semibold">District</h3>
-              <p>{asset.district}</p>
+              <p><SafeText content={asset.district} /></p>
             </div>
             <div>
               <h3 className="font-semibold">Feeder Name</h3>
-              <p>{asset.feederName || "Not specified"}</p>
+              <p><SafeText content={asset.feederName || "Not specified"} /></p>
             </div>
             <div>
               <h3 className="font-semibold">Voltage Level</h3>
-              <p>{asset.voltageLevel}</p>
+              <p><SafeText content={asset.voltageLevel} /></p>
             </div>
             <div>
               <h3 className="font-semibold">Type of Unit</h3>
-              <p>{asset.typeOfUnit}</p>
+              <p><SafeText content={asset.typeOfUnit} /></p>
             </div>
             <div>
               <h3 className="font-semibold">Serial Number</h3>
-              <p>{asset.serialNumber}</p>
+              <p><SafeText content={asset.serialNumber} /></p>
             </div>
             <div>
               <h3 className="font-semibold">Location</h3>
-              <p>{asset.location}</p>
+              <p><SafeText content={asset.location} /></p>
             </div>
             <div>
               <h3 className="font-semibold">GPS Coordinates</h3>
-              <p>{asset.gpsCoordinates || "Not specified"}</p>
+              <p><SafeText content={asset.gpsCoordinates || "Not specified"} /></p>
             </div>
             <div>
               <h3 className="font-semibold">Status</h3>
-              <p>{asset.status}</p>
+              <p><SafeText content={asset.status} /></p>
             </div>
             <div>
               <h3 className="font-semibold">Protection</h3>
-              <p>{asset.protection || "Not specified"}</p>
+              <p><SafeText content={asset.protection || "Not specified"} /></p>
             </div>
             <div>
               <h3 className="font-semibold">Created By</h3>
-              <p>{creatorName}</p>
+              <p><SafeText content={creatorName} /></p>
             </div>
             <div>
               <h3 className="font-semibold">Created At</h3>
-              <p>{formatDate(asset.createdAt)}</p>
+              <p><SafeText content={formatDate(asset.createdAt)} /></p>
             </div>
             <div>
               <h3 className="font-semibold">Last Updated</h3>
-              <p>{formatDate(asset.updatedAt)}</p>
+              <p><SafeText content={formatDate(asset.updatedAt)} /></p>
             </div>
           </div>
 

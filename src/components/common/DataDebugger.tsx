@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { RefreshCw, Database, Eye, EyeOff } from 'lucide-react';
+import { SafeText } from '@/components/ui/safe-display';
 
 export function DataDebugger() {
   const { vitAssets, isLoadingVITAssets } = useData();
@@ -60,12 +61,12 @@ export function DataDebugger() {
                         </Button>
                       </div>
                       <div className="text-xs space-y-1">
-                        <div><strong>ID:</strong> {asset.id}</div>
-                        <div><strong>Serial:</strong> {asset.serialNumber}</div>
-                        <div><strong>Location:</strong> {asset.location || "Not specified"}</div>
-                        <div><strong>GPS:</strong> {asset.gpsCoordinates || "Not specified"}</div>
+                        <div><strong>ID:</strong> <SafeText content={asset.id} /></div>
+                        <div><strong>Serial:</strong> <SafeText content={asset.serialNumber} /></div>
+                        <div><strong>Location:</strong> <SafeText content={asset.location || "Not specified"} /></div>
+                        <div><strong>GPS:</strong> <SafeText content={asset.gpsCoordinates || "Not specified"} /></div>
                         <div><strong>Photo:</strong> {asset.photoUrl ? "Available" : "Not available"}</div>
-                        <div><strong>Status:</strong> {asset.status}</div>
+                        <div><strong>Status:</strong> <SafeText content={asset.status} /></div>
                       </div>
                     </div>
                   </Card>

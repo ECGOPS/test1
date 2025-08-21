@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { RefreshCw, Database, AlertCircle, CheckCircle, Clock } from 'lucide-react';
+import { SafeText } from '@/components/ui/safe-display';
 
 export function DataLoadingDebugger() {
   const { user } = useAzureADAuth();
@@ -46,7 +47,7 @@ export function DataLoadingDebugger() {
   const handleClearVITCache = async () => {
     try {
       await clearVITAssetsCache();
-      console.log('VIT assets cache cleared');
+              console.log('Switchgear assets cache cleared');
       // Force reload of VIT assets
       window.location.reload();
     } catch (error) {
@@ -61,7 +62,7 @@ export function DataLoadingDebugger() {
     return { status: 'loaded', icon: <CheckCircle className="h-4 w-4 text-green-500" /> };
   };
 
-  const vitAssetsStatus = getDataStatus(vitAssets, 'VIT Assets');
+          const vitAssetsStatus = getDataStatus(vitAssets, 'Switchgear Assets');
   const vitInspectionsStatus = getDataStatus(vitInspections, 'VIT Inspections');
   const regionsStatus = getDataStatus(regions, 'Regions');
   const districtsStatus = getDataStatus(districts, 'Districts');
@@ -85,10 +86,10 @@ export function DataLoadingDebugger() {
           <div className="space-y-2">
             <h3 className="font-semibold">User Information</h3>
             <div className="text-sm space-y-1">
-              <p><strong>User ID:</strong> {user?.id || 'Not logged in'}</p>
-              <p><strong>Role:</strong> {user?.role || 'Unknown'}</p>
-              <p><strong>Region:</strong> {user?.region || 'Not assigned'}</p>
-              <p><strong>District:</strong> {user?.district || 'Not assigned'}</p>
+              <p><strong>User ID:</strong> <SafeText content={user?.id || 'Not logged in'} /></p>
+              <p><strong>Role:</strong> <SafeText content={user?.role || 'Unknown'} /></p>
+              <p><strong>Region:</strong> <SafeText content={user?.region || 'Not assigned'} /></p>
+              <p><strong>District:</strong> <SafeText content={user?.district || 'Not assigned'} /></p>
             </div>
           </div>
           
@@ -97,7 +98,7 @@ export function DataLoadingDebugger() {
             <div className="space-y-2">
               <div className="flex items-center gap-2">
                 {vitAssetsStatus.icon}
-                <span>VIT Assets: {vitAssets?.length || 0} items</span>
+                <span>Switchgear Assets: {vitAssets?.length || 0} items</span>
                 <Badge variant={vitAssetsStatus.status === 'loaded' ? 'default' : 'destructive'}>
                   {vitAssetsStatus.status}
                 </Badge>

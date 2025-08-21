@@ -34,12 +34,12 @@ export function CacheManager() {
       await refreshVITAssets();
       toast({
         title: "Data Refreshed",
-        description: "VIT assets have been refreshed successfully.",
+        description: "Switchgear assets have been refreshed successfully.",
       });
     } catch (error) {
       toast({
         title: "Error",
-        description: "Failed to refresh VIT assets. Please try again.",
+        description: "Failed to refresh switchgear assets. Please try again.",
         variant: "destructive",
       });
     }
@@ -83,7 +83,7 @@ export function CacheManager() {
             disabled={isLoadingVITAssets}
           >
             <RefreshCw className={`h-4 w-4 mr-2 ${isLoadingVITAssets ? 'animate-spin' : ''}`} />
-            Refresh VIT Assets
+            Refresh Switchgear Assets
           </Button>
           
           <Button

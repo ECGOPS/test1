@@ -30,7 +30,17 @@ router.get('/', requireAuth(), requireRole(['system_admin', 'global_engineer', '
     for (const key in req.query) {
       if (["sort", "order", "limit", "offset", "countOnly"].includes(key)) continue;
       if (req.query[key] && req.query[key] !== 'all') {
-        filters.push(`c.${key} = "${req.query[key]}"`);
+        // Handle date range filtering specially
+        if (key === 'startDate') {
+          filters.push(`c.occurrenceDate >= "${req.query[key]}"`);
+          console.log('[ControlOutages] Added startDate filter:', `c.occurrenceDate >= "${req.query[key]}"`);
+        } else if (key === 'endDate') {
+          filters.push(`c.occurrenceDate <= "${req.query[key]}"`);
+          console.log('[ControlOutages] Added endDate filter:', `c.occurrenceDate <= "${req.query[key]}"`);
+        } else {
+          // Regular equality filter for other parameters
+          filters.push(`c.${key} = "${req.query[key]}"`);
+        }
       }
     }
     

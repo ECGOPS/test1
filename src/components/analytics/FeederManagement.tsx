@@ -43,6 +43,7 @@ import LoggingService from "@/services/LoggingService";
 import { OfflineStorageService } from "@/services/OfflineStorageService";
 import { FeederService } from "@/services/FeederService";
 import { apiRequest } from '@/lib/api';
+import { SafeText } from '@/components/ui/safe-display';
 
 interface CSVFeederData {
   'Region': string;
@@ -100,7 +101,7 @@ export function FeederManagement() {
 
   // Function to download CSV template
   const downloadCSVTemplate = () => {
-    const headers = ['Region', 'District', 'Feeder Name', 'BSP/PSS', 'Voltage Level', 'Feeder Type'];
+    const headers = ['Region', 'District/Section', 'Feeder Name', 'BSP/PSS', 'Voltage Level', 'Feeder Type'];
     const csv = Papa.unparse([headers]);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
@@ -690,7 +691,7 @@ export function FeederManagement() {
                     </Select>
                   </div>
                   <div className="grid grid-cols-4 items-center gap-4">
-                    <Label htmlFor="district" className="text-right">District</Label>
+                    <Label htmlFor="district" className="text-right">District/Section</Label>
                     <Select
                       value={newFeeder.district}
                       onValueChange={(value) => setNewFeeder({ ...newFeeder, district: value })}
@@ -866,7 +867,7 @@ export function FeederManagement() {
             <TableHeader>
               <TableRow>
                 <TableHead>Region</TableHead>
-                <TableHead>District</TableHead>
+                                    <TableHead>District/Section</TableHead>
                 <TableHead>Feeder Name</TableHead>
                 <TableHead>BSP/PSS</TableHead>
                 <TableHead>Voltage Level</TableHead>
@@ -877,12 +878,12 @@ export function FeederManagement() {
             <TableBody>
               {currentItems.map((feeder) => (
                 <TableRow key={feeder.id}>
-                  <TableCell>{feeder.region}</TableCell>
-                  <TableCell>{feeder.district}</TableCell>
-                  <TableCell>{feeder.name}</TableCell>
-                  <TableCell>{feeder.bspPss}</TableCell>
-                  <TableCell>{feeder.voltageLevel}</TableCell>
-                  <TableCell>{feeder.feederType}</TableCell>
+                                      <TableCell><SafeText content={feeder.region} /></TableCell>
+                    <TableCell><SafeText content={feeder.district} /></TableCell>
+                    <TableCell><SafeText content={feeder.name} /></TableCell>
+                    <TableCell><SafeText content={feeder.bspPss} /></TableCell>
+                    <TableCell><SafeText content={feeder.voltageLevel} /></TableCell>
+                    <TableCell><SafeText content={feeder.status || '-'} /></TableCell>
                   <TableCell>
                     <div className="flex gap-2">
                       <Button
@@ -978,7 +979,7 @@ export function FeederManagement() {
                   </Select>
                 </div>
                 <div className="grid grid-cols-4 items-center gap-4">
-                  <Label htmlFor="edit-district" className="text-right">District</Label>
+                  <Label htmlFor="edit-district" className="text-right">District/Section</Label>
                   <Select
                     value={selectedFeeder.district}
                     onValueChange={(value) => setSelectedFeeder({ ...selectedFeeder, district: value })}

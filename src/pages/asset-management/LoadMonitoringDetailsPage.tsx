@@ -299,12 +299,12 @@ export default function LoadMonitoringDetailsPage() {
                  <DetailItem label="Date" value={formatDate(record.date)} />
                  <DetailItem label="Time" value={formatTime(record.time)} />
                  <DetailItem label="Region" value={record.region} />
-                 <DetailItem label="District" value={record.district} />
+                 <DetailItem label="District/Section" value={record.district} />
                  <DetailItem label="Substation Name" value={record.substationName} />
                  <DetailItem label="Substation Number" value={record.substationNumber} />
                  <DetailItem label="Location" value={record.location} />
                  <DetailItem label="GPS Location" value={record.gpsLocation || 'N/A'} />
-                 <DetailItem label="Rating (KVA)" value={record.rating} />
+                 <DetailItem label="Rating (kVA)" value={record.rating} />
                  <DetailItem label="Peak Load Status" value={record.peakLoadStatus} />
                  <div className="flex flex-col space-y-1">
                    <Label className="text-sm font-medium text-muted-foreground">Load Status</Label>

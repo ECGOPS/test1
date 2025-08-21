@@ -156,7 +156,7 @@ export default function Sidebar({ onCollapseChange }: SidebarProps) {
           show: showMenuItem("district_engineer"),
         },
         {
-          title: "VITs Inspection",
+          title: "Outdoor Switchgear Inspections",
           icon: Building2,
           href: "/asset-management/vit-inspection",
           show: showMenuItem("district_engineer"),

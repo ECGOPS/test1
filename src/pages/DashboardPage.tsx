@@ -322,7 +322,45 @@ export default function DashboardPage() {
       
     } catch (error) {
       console.error('[Dashboard] Error loading page data:', error);
-      toast.error('Failed to load dashboard data');
+      
+      // Enhanced error handling with specific messages
+      let errorMessage = 'Failed to load dashboard data';
+      let isRetryable = false;
+      
+      if (error.message.includes('503') || error.message.includes('Service temporarily unavailable')) {
+        errorMessage = 'Backend service is temporarily unavailable. Please try again in a few minutes.';
+        isRetryable = true;
+      } else if (error.message.includes('502') || error.message.includes('Bad Gateway')) {
+        errorMessage = 'Backend service is not responding properly. Please try again later.';
+        isRetryable = true;
+      } else if (error.message.includes('504') || error.message.includes('Gateway Timeout')) {
+        errorMessage = 'Backend service is taking too long to respond. Please try again.';
+        isRetryable = true;
+      } else if (error.message.includes('500') || error.message.includes('Server Error')) {
+        errorMessage = 'Backend is experiencing technical difficulties. Please try again later.';
+        isRetryable = true;
+      } else if (error.message.includes('401') || error.message.includes('Unauthorized')) {
+        errorMessage = 'Authentication required. Please log in again.';
+        isRetryable = false;
+      } else if (error.message.includes('403') || error.message.includes('Forbidden')) {
+        errorMessage = 'Access denied. You do not have permission to view this data.';
+        isRetryable = false;
+      }
+      
+      toast.error(errorMessage);
+      
+      // Show retry option for retryable errors
+      if (isRetryable) {
+        toast.error('Click here to retry', {
+          action: {
+            label: 'Retry',
+            onClick: () => {
+              console.log('[Dashboard] Retrying page data load...');
+              loadPageData(page, pageSize);
+            }
+          }
+        });
+      }
       
       // Fallback to legacy client-side loading
       console.log('[Dashboard] Falling back to legacy client-side loading');

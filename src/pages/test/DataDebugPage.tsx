@@ -70,8 +70,8 @@ ${result.cacheInfo.map(info => `- ${info.key}: ${info.valid ? 'Valid' : 'Invalid
           <Button 
             onClick={() => {
               console.log('Current user:', user);
-              console.log('VIT Assets count:', vitAssets?.length || 0);
-              alert(`User: ${user?.displayName}\nRole: ${user?.role}\nVIT Assets: ${vitAssets?.length || 0}`);
+              console.log('Switchgear Assets count:', vitAssets?.length || 0);
+              alert(`User: ${user?.displayName}\nRole: ${user?.role}\nSwitchgear Assets: ${vitAssets?.length || 0}`);
             }} 
             variant="outline"
           >

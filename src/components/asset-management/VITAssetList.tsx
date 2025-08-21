@@ -1,13 +1,16 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { VITAsset } from '@/lib/types';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { format } from 'date-fns';
 import { Button } from '@/components/ui/button';
-import { Loader2, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Search, Filter, MapPin, Info, Eye, EyeOff, Layers, RefreshCw } from 'lucide-react';
+import { useData } from '@/contexts/DataContext';
 import { PhotoService } from '@/services/PhotoService';
+import { format } from 'date-fns';
+import { SafeText } from '@/components/ui/safe-display';
 
 interface VITAssetListProps {
   assets: VITAsset[];
@@ -37,7 +40,7 @@ export function VITAssetList({
   if (!assets || assets.length === 0) {
     return (
       <div className="text-center py-8">
-        <p className="text-gray-500">No VIT assets found. Add some to get started!</p>
+        <p className="text-gray-500">No switchgear assets found. Add some to get started!</p>
       </div>
     );
   }
@@ -61,44 +64,33 @@ export function VITAssetList({
           <Link to={`/asset-management/vit-inspection-details/${asset.id}`} key={asset.id}>
             <Card className="hover:shadow-lg transition-shadow">
               <CardHeader>
-                <CardTitle className="flex justify-between items-center">
-                  <span>{asset.typeOfUnit}</span>
-                  <Badge variant={asset.status === 'Operational' ? 'default' : 'secondary'}>
-                    {asset.status}
-                  </Badge>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-2">
-                  <p><strong>Voltage Level:</strong> {asset.voltageLevel}</p>
-                  <p><strong>Serial Number:</strong> {asset.serialNumber}</p>
-                  <p><strong>Location:</strong> 
-                    <span className="ml-1 text-sm">
-                      {asset.location || "Not specified"}
-                    </span>
-                  </p>
-                  {asset.gpsCoordinates && (
-                    <p><strong>GPS:</strong> 
-                      <span className="ml-1 text-sm text-muted-foreground">
-                        {asset.gpsCoordinates}
-                      </span>
-                    </p>
-                  )}
-                  <p><strong>Protection:</strong> {asset.protection}</p>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <span><SafeText content={asset.typeOfUnit} /></span>
+                    <Badge variant={asset.status === 'Operational' ? 'default' : 'secondary'}>
+                      <SafeText content={asset.status} />
+                    </Badge>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-4 text-sm">
+                  <p><strong>Voltage Level:</strong> <SafeText content={asset.voltageLevel} /></p>
+                  <p><strong>Serial Number:</strong> <SafeText content={asset.serialNumber} /></p>
+                  <p><strong>Region:</strong> <SafeText content={asset.region} /></p>
+                  <p><strong>District/Section:</strong> <SafeText content={asset.location || "Not specified"} /></p>
+                  <p><strong>GPS:</strong> <SafeText content={asset.gpsCoordinates} /></p>
+                  <p><strong>Protection:</strong> <SafeText content={asset.protection} /></p>
+                </div>
+                <div className="mt-4">
                   {asset.photoUrl && (
-                    <div className="mt-2">
-                      <p className="text-sm font-medium mb-1">Photo:</p>
-                      <img 
-                        src={PhotoService.getInstance().convertToProxyUrl(asset.photoUrl)} 
-                        alt="Asset photo" 
-                        className="w-full h-24 object-cover rounded border"
-                        onError={(e) => {
-                          e.currentTarget.style.display = 'none';
-                        }}
-                      />
-                    </div>
+                    <img
+                      className="w-full h-32 object-cover rounded"
+                      src={PhotoService.getInstance().convertToProxyUrl(asset.photoUrl)}
+                      alt={`${asset.typeOfUnit} - ${asset.serialNumber}`}
+                    />
                   )}
-                  <p><strong>Last Updated:</strong> {format(new Date(asset.updatedAt), 'MMM d, yyyy')}</p>
+                </div>
+                <div className="mt-4 text-xs text-muted-foreground">
+                  <p><strong>Last Updated:</strong> <SafeText content={format(new Date(asset.updatedAt), 'MMM d, yyyy')} /></p>
                 </div>
               </CardContent>
             </Card>

@@ -1161,7 +1161,7 @@ export default function SubstationInspectionPage() {
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="district">District</Label>
+                  <Label htmlFor="district">District/Section</Label>
                   <Select
                     value={districtId}
                     onValueChange={handleDistrictChange}

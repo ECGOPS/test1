@@ -342,7 +342,7 @@ export default function FaultListPage() {
             </div>
 
             <div className="space-y-2">
-              <Label>District</Label>
+                              <Label>District/Section</Label>
               <Select
                 value={selectedDistrict || ""}
                 onValueChange={(district) => {

@@ -686,7 +686,7 @@ export function OverheadLineInspectionsTable({
                 )}
               </TableHead>
               <TableHead>Region</TableHead>
-              <TableHead>District</TableHead>
+                                  <TableHead>District/Section</TableHead>
               <TableHead>Feeder Name</TableHead>
               <TableHead>Estimated Feeder Length (km)</TableHead>
               <TableHead>Voltage Level</TableHead>

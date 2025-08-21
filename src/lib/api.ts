@@ -102,8 +102,30 @@ export async function apiRequest(endpoint: string, options: RequestInit = {}) {
     if (!res.ok) {
       let errorMsg = await res.text();
       try { errorMsg = JSON.parse(errorMsg).message; } catch {}
-      console.error('[apiRequest] Request failed:', errorMsg || `HTTP error! status: ${res.status}`);
-      throw new Error(errorMsg || `HTTP error! status: ${res.status}`);
+      
+      // Enhanced error handling for different HTTP status codes
+      let enhancedErrorMsg = errorMsg || `HTTP error! status: ${res.status}`;
+      
+      if (res.status === 503) {
+        enhancedErrorMsg = 'Service temporarily unavailable. The backend is experiencing issues. Please try again in a few minutes.';
+      } else if (res.status === 502) {
+        enhancedErrorMsg = 'Bad Gateway. The backend service is not responding properly.';
+      } else if (res.status === 504) {
+        enhancedErrorMsg = 'Gateway Timeout. The backend service is taking too long to respond.';
+      } else if (res.status === 429) {
+        enhancedErrorMsg = 'Too Many Requests. Please slow down your requests.';
+      } else if (res.status >= 500) {
+        enhancedErrorMsg = 'Server Error. The backend is experiencing technical difficulties.';
+      } else if (res.status === 401) {
+        enhancedErrorMsg = 'Unauthorized. Please log in again.';
+      } else if (res.status === 403) {
+        enhancedErrorMsg = 'Forbidden. You do not have permission to access this resource.';
+      } else if (res.status === 404) {
+        enhancedErrorMsg = 'Resource not found.';
+      }
+      
+      console.error('[apiRequest] Request failed:', enhancedErrorMsg);
+      throw new Error(enhancedErrorMsg);
     }
     
     // Handle empty responses (like DELETE operations with 204 status)
@@ -122,6 +144,84 @@ export async function apiRequest(endpoint: string, options: RequestInit = {}) {
     }
     throw error;
   }
+}
+
+// Health check function to test backend availability
+export async function checkBackendHealth(): Promise<{
+  isHealthy: boolean;
+  status: string;
+  responseTime: number;
+  lastChecked: Date;
+}> {
+  const startTime = Date.now();
+  
+  try {
+    const response = await fetch(`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:3001'}/api/health`, {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      signal: AbortSignal.timeout(10000), // 10 second timeout
+    });
+    
+    const responseTime = Date.now() - startTime;
+    
+    if (response.ok) {
+      return {
+        isHealthy: true,
+        status: 'healthy',
+        responseTime,
+        lastChecked: new Date()
+      };
+    } else {
+      return {
+        isHealthy: false,
+        status: `unhealthy (${response.status})`,
+        responseTime,
+        lastChecked: new Date()
+      };
+    }
+  } catch (error) {
+    const responseTime = Date.now() - startTime;
+    return {
+      isHealthy: false,
+      status: `error: ${error.message}`,
+      responseTime,
+      lastChecked: new Date()
+    };
+  }
+}
+
+// Retry wrapper for API requests
+export async function apiRequestWithRetry(
+  endpoint: string, 
+  options: RequestInit = {}, 
+  maxRetries: number = 3,
+  retryDelay: number = 1000
+): Promise<any> {
+  let lastError: Error;
+  
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    try {
+      return await apiRequest(endpoint, options);
+    } catch (error) {
+      lastError = error as Error;
+      
+      // Don't retry on client errors (4xx)
+      if (error.message.includes('400') || error.message.includes('401') || 
+          error.message.includes('403') || error.message.includes('404')) {
+        throw error;
+      }
+      
+      if (attempt < maxRetries) {
+        console.log(`[apiRequestWithRetry] Attempt ${attempt} failed, retrying in ${retryDelay}ms...`);
+        await new Promise(resolve => setTimeout(resolve, retryDelay));
+        retryDelay *= 2; // Exponential backoff
+      }
+    }
+  }
+  
+  throw lastError;
 }
 
 // Specific API functions for different resources

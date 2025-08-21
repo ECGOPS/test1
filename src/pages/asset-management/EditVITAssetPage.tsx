@@ -105,7 +105,7 @@ export default function EditVITAssetPage() {
           >
             <ChevronLeft className="h-4 w-4" />
           </Button>
-          <h1 className="text-3xl font-bold tracking-tight">Edit VIT Asset</h1>
+          <h1 className="text-3xl font-bold tracking-tight">Edit Switchgear Asset</h1>
         </div>
         
         <VITAssetForm

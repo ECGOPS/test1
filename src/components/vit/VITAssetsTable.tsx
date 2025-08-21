@@ -16,6 +16,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { apiRequest } from '@/lib/api';
 import { Search, Edit, Eye, Trash2, MapPin, Zap, Settings, Plus } from 'lucide-react';
 import { toast } from '@/components/ui/sonner';
+import { SafeText } from '@/components/ui/safe-display';
 import {
   Table,
   TableBody,
@@ -339,8 +340,8 @@ export function VITAssetsTable({
       <div className="space-y-6">
         <div className="flex justify-between items-center">
           <div>
-            <h2 className="text-2xl font-bold">VIT Assets</h2>
-            <p className="text-gray-600">Manage and monitor VIT assets</p>
+                    <h2 className="text-2xl font-bold">Switchgear Assets</h2>
+        <p className="text-gray-600">Manage and monitor switchgear assets</p>
           </div>
           <Button onClick={onAddAsset} className="flex items-center gap-2">
             <Plus className="h-4 w-4" />
@@ -358,7 +359,7 @@ export function VITAssetsTable({
           {isLoadingVITAssets && (
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-primary"></div>
-              Loading VIT assets...
+              Loading switchgear assets...
             </div>
           )}
           <div className="flex flex-col sm:flex-row gap-4 w-full sm:w-auto">
@@ -483,7 +484,7 @@ export function VITAssetsTable({
             <TableRow>
               <TableHead className="font-medium">Created At</TableHead>
               <TableHead className="font-medium">Region</TableHead>
-              <TableHead className="font-medium">District</TableHead>
+                                  <TableHead className="font-medium">District/Section</TableHead>
               <TableHead className="font-medium">Serial Number</TableHead>
               <TableHead className="font-medium">Type</TableHead>
               <TableHead className="font-medium">Voltage</TableHead>
@@ -501,7 +502,7 @@ export function VITAssetsTable({
                 <TableCell colSpan={12} className="text-center py-10 text-muted-foreground">
                   {searchTerm || selectedRegion !== "all" || selectedDistrict !== "all"
                     ? "No assets found matching your filter criteria. Try adjusting your filters."
-                    : "No VIT assets found. Add some to get started!"}
+                    : "No switchgear assets found. Add some to get started!"}
                 </TableCell>
               </TableRow>
             ) : (
@@ -511,12 +512,12 @@ export function VITAssetsTable({
                   onClick={() => handleViewDetails(asset.id)}
                   className="cursor-pointer hover:bg-muted transition-colors"
                 >
-                  <TableCell>{formatDate(asset.createdAt)}</TableCell>
-                  <TableCell>{asset.region || "Unknown Region"}</TableCell>
-                  <TableCell>{asset.district || "Unknown District"}</TableCell>
+                                      <TableCell>{formatDate(asset.createdAt)}</TableCell>
+                    <TableCell><SafeText content={asset.region || "Unknown Region"} /></TableCell>
+                    <TableCell><SafeText content={asset.district || "Unknown District"} /></TableCell>
                   <TableCell className="font-medium">
                     <div className="flex items-center gap-2">
-                      {asset.serialNumber}
+                      <SafeText content={asset.serialNumber} />
                       {isOfflineAsset(asset.id) && (
                         <Badge variant="secondary" className="text-xs bg-yellow-100 text-yellow-800">
                           Offline
@@ -524,17 +525,17 @@ export function VITAssetsTable({
                       )}
                     </div>
                   </TableCell>
-                  <TableCell>{asset.typeOfUnit}</TableCell>
-                  <TableCell>{asset.voltageLevel}</TableCell>
-                  <TableCell>{asset.feederName || "Not specified"}</TableCell>
+                                     <TableCell><SafeText content={asset.typeOfUnit} /></TableCell>
+                   <TableCell><SafeText content={asset.voltageLevel} /></TableCell>
+                   <TableCell><SafeText content={asset.feederName || "Not specified"} /></TableCell>
                   <TableCell className="max-w-[250px]">
                     <div className="truncate" title={asset.location}>
-                      {asset.location || "Not specified"}
+                                             <SafeText content={asset.location || "Not specified"} />
                     </div>
                   </TableCell>
                   <TableCell className="max-w-[150px]">
                     <div className="truncate" title={asset.gpsCoordinates}>
-                      {asset.gpsCoordinates || "Not specified"}
+                                             <SafeText content={asset.gpsCoordinates || "Not specified"} />
                     </div>
                   </TableCell>
                   <TableCell>
@@ -556,7 +557,7 @@ export function VITAssetsTable({
                   </TableCell>
                   <TableCell>
                     <Badge className={getStatusColor(asset.status)}>
-                      {asset.status}
+                                             <SafeText content={asset.status} />
                     </Badge>
                   </TableCell>
                   <TableCell className="text-right">
@@ -699,7 +700,7 @@ export function VITAssetsTable({
           <DialogHeader>
             <DialogTitle>Confirm Deletion</DialogTitle>
             <DialogDescription>
-              Are you sure you want to delete the VIT asset "{assetToDelete?.serialNumber}"? This will also delete all associated inspection records. This action cannot be undone.
+                             Are you sure you want to delete the switchgear asset "<SafeText content={assetToDelete?.serialNumber} />"? This will also delete all associated inspection records. This action cannot be undone.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2 sm:gap-0">

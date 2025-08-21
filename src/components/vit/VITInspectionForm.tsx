@@ -281,13 +281,13 @@ export function VITInspectionForm({ inspection, onClose, onSuccess }: VITInspect
           {/* Asset Selection */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <Label htmlFor="asset">VIT Asset</Label>
+              <Label htmlFor="asset">Switchgear Asset</Label>
               <Select value={selectedAssetId} onValueChange={(value) => {
                 console.log('[VITInspectionForm] Asset selected:', value);
                 setSelectedAssetId(value);
               }}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Select a VIT asset" />
+                  <SelectValue placeholder="Select a switchgear asset" />
                 </SelectTrigger>
                 <SelectContent>
                   {(() => {

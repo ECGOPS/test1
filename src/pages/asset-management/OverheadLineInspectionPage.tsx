@@ -713,7 +713,7 @@ export default function OverheadLineInspectionPage() {
               user?.role === 'system_admin' || 
               user?.role === 'regional_engineer') && (
               <div className="space-y-2">
-                <Label>District</Label>
+                <Label>District/Section</Label>
                 <div className="w-full">
                   <Select
                     value={selectedDistrict}

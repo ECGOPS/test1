@@ -67,7 +67,7 @@ declare module "jspdf" {
 export default function VITInspectionManagementPage() {
   const navigate = useNavigate();
   const { user } = useAzureADAuth();
-  const { vitAssets, vitInspections, regions, districts, setVITInspections } = useData();
+  const { vitAssets, vitInspections, regions, districts, setVitInspections } = useData();
   const [activeTab, setActiveTab] = useState("assets");
   const [isAssetFormOpen, setIsAssetFormOpen] = useState(false);
   const [isInspectionFormOpen, setIsInspectionFormOpen] = useState(false);
@@ -134,19 +134,104 @@ export default function VITInspectionManagementPage() {
 
       // Fetch data
       const res = await apiRequest(`/api/vitInspections?${params.toString()}`);
-      setVITInspections(res);
-      setHasMore(res.length === pageSize);
+      
+      // Debug logging for API response
+      console.log('[VITInspectionManagementPage] API response:', {
+        response: res,
+        responseType: typeof res,
+        isArray: Array.isArray(res),
+        length: res?.length,
+        hasData: 'data' in res,
+        dataLength: res?.data?.length
+      });
+      
+      // Ensure we always set an array
+      const inspectionsData = Array.isArray(res) ? res : (res?.data && Array.isArray(res.data) ? res.data : []);
+      
+      console.log('[VITInspectionManagementPage] Setting vitInspections:', {
+        inspectionsData,
+        length: inspectionsData.length,
+        isArray: Array.isArray(inspectionsData),
+        timestamp: new Date().toISOString()
+      });
+      
+      setVitInspections(inspectionsData);
+      setHasMore(inspectionsData.length === pageSize);
     } catch (error) {
       setError('Failed to load inspections');
     } finally {
       setIsLoading(false);
     }
-  }, [user, selectedRegion, selectedDistrict, searchTerm, pageSize, currentPage, setVITInspections]);
+  }, [user, selectedRegion, selectedDistrict, searchTerm, pageSize, currentPage]);
 
   // Load data on mount and when filters change
   useEffect(() => {
     loadData(true);
-  }, [selectedRegion, selectedDistrict, selectedStatus, searchTerm]);
+  }, [selectedRegion, selectedDistrict, selectedStatus, searchTerm, loadData]);
+
+  // Listen for inspection added events (both online and offline)
+  useEffect(() => {
+    const handleInspectionAdded = (event: CustomEvent) => {
+      console.log('[VITInspectionManagementPage] Inspection added event received:', event.detail);
+      
+      if (event.detail.type === 'vit') {
+        const newInspection = event.detail.inspection;
+        
+        // Add the new inspection to local state immediately
+        setVitInspections(prev => {
+          // Ensure prev is always an array
+          const currentInspections = Array.isArray(prev) ? prev : [];
+          
+          console.log('[VITInspectionManagementPage] Adding inspection to state:', {
+            currentInspectionsLength: currentInspections.length,
+            newInspection: newInspection,
+            timestamp: new Date().toISOString()
+          });
+          
+          // Check if inspection already exists (avoid duplicates)
+          const exists = currentInspections.some(inspection => inspection.id === newInspection.id);
+          if (exists) {
+            console.log('[VITInspectionManagementPage] Inspection already exists, skipping');
+            return currentInspections;
+          }
+          
+          // Add new inspection to the beginning of the list
+          const updatedInspections = [newInspection, ...currentInspections];
+          console.log('[VITInspectionManagementPage] Updated inspections state:', {
+            newLength: updatedInspections.length,
+            timestamp: new Date().toISOString()
+          });
+          
+          return updatedInspections;
+        });
+        
+        // Show success message
+        if (event.detail.status === 'offline') {
+          toast.success("Inspection saved offline and added to the table");
+        } else {
+          toast.success("Inspection added successfully");
+        }
+        
+        // Switch to inspections tab to show the new inspection
+        setActiveTab("inspections");
+        
+        // Add a small delay before reloading data to ensure backend has processed the save
+        // Note: The event handler will handle adding the inspection to state immediately
+        // This timeout is just a backup to ensure data consistency
+        setTimeout(() => {
+          loadData(true);
+        }, 1000); // Increased delay to avoid conflicts with event handler
+      }
+    };
+
+    // Add event listener
+    window.addEventListener('inspectionAdded', handleInspectionAdded as EventListener);
+    
+    // Cleanup
+    return () => {
+      window.removeEventListener('inspectionAdded', handleInspectionAdded as EventListener);
+    };
+  }, [setVitInspections, loadData]);
 
   // Load more data when scrolling
   const handleLoadMore = useCallback(() => {
@@ -158,41 +243,52 @@ export default function VITInspectionManagementPage() {
 
   // Optimize filtered inspections with useMemo and virtual scrolling
   const filteredInspections = useMemo(() => {
-    if (!vitInspections) return [];
+    // Debug logging to help identify the issue
+    console.log('[VITInspectionManagementPage] filteredInspections useMemo:', {
+      vitInspections,
+      vitInspectionsType: typeof vitInspections,
+      isArray: Array.isArray(vitInspections),
+      length: vitInspections?.length
+    });
     
-    let filtered = vitInspections;
+    if (!vitInspections || !Array.isArray(vitInspections)) {
+      console.warn('[VITInspectionManagementPage] vitInspections is not an array:', vitInspections);
+      return [];
+    }
+    
+    let filtered = [...vitInspections]; // Create a copy to avoid mutating original
     
     // Apply role-based filtering
     if (user?.role === 'global_engineer' || user?.role === 'system_admin') {
-      // See all
+      // See all - no filtering needed
     } else if (user?.role === 'regional_engineer' || user?.role === 'project_engineer' || user?.role === 'regional_general_manager') {
       if (user.region) {
         filtered = filtered.filter(inspection => inspection.region === user.region);
       } else {
         console.warn("Regional/project engineer missing region assignment", user);
-        filtered = [];
+        return []; // Return early if missing required data
       }
     } else if (user?.role === 'district_engineer' || user?.role === 'technician' || user?.role === 'district_manager') {
       if (user.district && user.region) {
         filtered = filtered.filter(inspection => inspection.district === user.district && inspection.region === user.region);
       } else {
         console.warn("District role missing district or region assignment", user);
-        filtered = [];
+        return []; // Return early if missing required data
       }
     }
     
     // Apply region filter
-    if (selectedRegion) {
+    if (selectedRegion && Array.isArray(filtered)) {
       filtered = filtered.filter(inspection => inspection.region === selectedRegion);
     }
     
     // Apply district filter
-    if (selectedDistrict) {
+    if (selectedDistrict && Array.isArray(filtered)) {
       filtered = filtered.filter(inspection => inspection.district === selectedDistrict);
     }
     
     // Apply search term
-    if (searchTerm) {
+    if (searchTerm && Array.isArray(filtered)) {
       const lowerCaseSearchTerm = searchTerm.toLowerCase();
       filtered = filtered.filter(inspection => 
         inspection.inspectedBy?.toLowerCase().includes(lowerCaseSearchTerm) ||
@@ -200,7 +296,14 @@ export default function VITInspectionManagementPage() {
       );
     }
     
-    return filtered;
+    // Ensure we always return an array
+    const result = Array.isArray(filtered) ? filtered : [];
+    console.log('[VITInspectionManagementPage] filteredInspections result:', {
+      resultLength: result.length,
+      resultType: typeof result,
+      isArray: Array.isArray(result)
+    });
+    return result;
   }, [vitInspections, user, selectedRegion, selectedDistrict, searchTerm]);
 
   // Add debounced search
@@ -260,8 +363,37 @@ export default function VITInspectionManagementPage() {
   const handleInspectionSubmit = (data: Partial<VITInspectionChecklist>) => {
     // Close the form first
     handleCloseInspectionForm();
-    // Then refresh the data
-    loadData(true);
+    
+    // Optimistically add the new inspection to local state
+    if (data.id) {
+      // This is an update - update existing inspection
+      setVitInspections(prev => {
+        const currentInspections = Array.isArray(prev) ? prev : [];
+        return currentInspections.map(inspection => 
+          inspection.id === data.id ? { ...inspection, ...data } : inspection
+        );
+      });
+    } else {
+      // This is a new inspection - add it to the list
+      const newInspection = {
+        ...data,
+        id: `temp-${Date.now()}`, // Temporary ID until API confirms
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      } as VITInspectionChecklist;
+      
+      setVitInspections(prev => {
+        const currentInspections = Array.isArray(prev) ? prev : [];
+        return [newInspection, ...currentInspections];
+      });
+    }
+    
+    // Add a small delay before reloading data to ensure backend has processed the save
+    // Note: The event handler will handle adding the inspection to state immediately
+    // This timeout is just a backup to ensure data consistency
+    setTimeout(() => {
+      loadData(true);
+    }, 1000); // Increased delay to avoid conflicts with event handler
   };
 
   const handleViewDetails = (inspection: VITInspectionChecklist) => {
@@ -306,7 +438,7 @@ export default function VITInspectionManagementPage() {
                   className="mt-4"
                 >
                   <PlusCircle className="mr-2 h-4 w-4" />
-                  Add New VIT Asset
+                  Add New Switchgear Asset
                 </Button>
               </TabsContent>
               
@@ -325,7 +457,7 @@ export default function VITInspectionManagementPage() {
         <Sheet open={isAssetFormOpen} onOpenChange={setIsAssetFormOpen}>
           <SheetContent className="sm:max-w-xl overflow-y-auto">
             <SheetHeader>
-              <SheetTitle>{selectedAsset ? "Edit VIT Asset" : "Add New VIT Asset"}</SheetTitle>
+                              <SheetTitle>{selectedAsset ? "Edit Switchgear Asset" : "Add New Switchgear Asset"}</SheetTitle>
             </SheetHeader>
             <div className="mt-6">
               <VITAssetForm
@@ -415,7 +547,53 @@ function InspectionDetailsView({ inspection }: { inspection: VITInspectionCheckl
     { label: "Correct Labelling", value: inspection.correctLabelling, isIssue: inspection.correctLabelling === "No" },
   ];
 
+  // Debug logging for issues calculation
+  console.log('[VITInspectionDetailsView] Inspection data for issues calculation:', {
+    inspection,
+    checklistItems: checklistItems.map(item => ({
+      label: item.label,
+      value: item.value,
+      isIssue: item.isIssue,
+      fieldName: Object.keys(inspection).find(key => inspection[key] === item.value)
+    })),
+    allInspectionKeys: Object.keys(inspection),
+    allInspectionValues: Object.values(inspection)
+  });
+
+  // Manual field-by-field check for debugging
+  const manualIssuesCheck = {
+    rodentTermiteEncroachment: { value: inspection.rodentTermiteEncroachment, isIssue: inspection.rodentTermiteEncroachment === "Yes", expected: "Yes" },
+    cleanDustFree: { value: inspection.cleanDustFree, isIssue: inspection.cleanDustFree === "No", expected: "No" },
+    protectionButtonEnabled: { value: inspection.protectionButtonEnabled, isIssue: inspection.protectionButtonEnabled === "No", expected: "No" },
+    recloserButtonEnabled: { value: inspection.recloserButtonEnabled, isIssue: inspection.recloserButtonEnabled === "No", expected: "No" },
+    groundEarthButtonEnabled: { value: inspection.groundEarthButtonEnabled, isIssue: inspection.groundEarthButtonEnabled === "No", expected: "No" },
+    acPowerOn: { value: inspection.acPowerOn, isIssue: inspection.acPowerOn === "No", expected: "No" },
+    batteryPowerLow: { value: inspection.batteryPowerLow, isIssue: inspection.batteryPowerLow === "Yes", expected: "Yes" },
+    handleLockOn: { value: inspection.handleLockOn, isIssue: inspection.handleLockOn === "No", expected: "No" },
+    remoteButtonEnabled: { value: inspection.remoteButtonEnabled, isIssue: inspection.remoteButtonEnabled === "No", expected: "No" },
+    gasLevelLow: { value: inspection.gasLevelLow, isIssue: inspection.gasLevelLow === "Yes", expected: "Yes" },
+    earthingArrangementAdequate: { value: inspection.earthingArrangementAdequate, isIssue: inspection.earthingArrangementAdequate === "No", expected: "No" },
+    noFusesBlown: { value: inspection.noFusesBlown, isIssue: inspection.noFusesBlown === "No", expected: "No" },
+    noDamageToBushings: { value: inspection.noDamageToBushings, isIssue: inspection.noDamageToBushings === "No", expected: "No" },
+    noDamageToHVConnections: { value: inspection.noDamageToHVConnections, isIssue: inspection.noDamageToHVConnections === "No", expected: "No" },
+    insulatorsClean: { value: inspection.insulatorsClean, isIssue: inspection.insulatorsClean === "No", expected: "No" },
+    paintworkAdequate: { value: inspection.paintworkAdequate, isIssue: inspection.paintworkAdequate === "No", expected: "No" },
+    ptFuseLinkIntact: { value: inspection.ptFuseLinkIntact, isIssue: inspection.ptFuseLinkIntact === "No", expected: "No" },
+    noCorrosion: { value: inspection.noCorrosion, isIssue: inspection.noCorrosion === "No", expected: "No" },
+    silicaGelCondition: { value: inspection.silicaGelCondition, isIssue: inspection.silicaGelCondition === "Bad", expected: "Bad" },
+    correctLabelling: { value: inspection.correctLabelling, isIssue: inspection.correctLabelling === "No", expected: "No" }
+  };
+
+  console.log('[VITInspectionDetailsView] Manual issues check:', manualIssuesCheck);
+
   const issuesCount = checklistItems.filter(item => item.isIssue).length;
+  
+  console.log('[VITInspectionDetailsView] Issues count calculation:', {
+    totalItems: checklistItems.length,
+    itemsWithIssues: checklistItems.filter(item => item.isIssue),
+    issuesCount,
+    timestamp: new Date().toISOString()
+  });
 
   return (
     <div className="space-y-6 py-4">
@@ -518,7 +696,7 @@ function InspectionRecordsTable({ onViewDetails, onEditInspection, onViewAsset }
   const navigate = useNavigate();
 
   // Filter inspections based on user role and search term
-  const filteredInspections = vitInspections.filter(inspection => {
+  const filteredInspections = (vitInspections || []).filter(inspection => {
     const asset = vitAssets.find(a => a.id === inspection.vitAssetId);
     if (!asset) return false;
 

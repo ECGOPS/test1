@@ -172,18 +172,18 @@ export function VITAssetManagementPage() {
     <AccessControlWrapper type="asset">
       <div className="container mx-auto p-4">
         <div className="flex justify-between items-center mb-6">
-          <h1 className="text-2xl font-bold">VIT Asset Management</h1>
+                      <h1 className="text-2xl font-bold">Outdoor Switchgear Asset Management</h1>
           <div className="flex gap-2">
             <Button 
               variant="outline" 
               size="sm"
               onClick={() => {
-                console.log('🧪 Testing cache from VIT Assets page...');
+                console.log('🧪 Testing cache from Switchgear Assets page...');
                 // Simple cache test
-                console.log('VIT Assets in memory:', vitAssets.length);
+                console.log('Switchgear Assets in memory:', vitAssets.length);
                 console.log('Regions loaded:', regions.length);
                 console.log('Districts loaded:', districts.length);
-                alert(`Cache Test Results:\n- VIT Assets: ${vitAssets.length}\n- Regions: ${regions.length}\n- Districts: ${districts.length}`);
+                alert(`Cache Test Results:\n- Switchgear Assets: ${vitAssets.length}\n- Regions: ${regions.length}\n- Districts: ${districts.length}`);
               }}
             >
               🧪 Test Cache

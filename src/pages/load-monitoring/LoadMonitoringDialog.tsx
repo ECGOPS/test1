@@ -133,7 +133,7 @@ export function LoadMonitoringDialog({
               name="districtId"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>District</FormLabel>
+                  <FormLabel>District/Section</FormLabel>
                   <Select
                     value={field.value}
                     onValueChange={field.onChange}

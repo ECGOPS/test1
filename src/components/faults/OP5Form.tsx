@@ -751,7 +751,7 @@ export function OP5Form({ defaultRegionId = "", defaultDistrictId = "", onSubmit
             </div>
             
             <div className="space-y-3">
-              <Label htmlFor="district" className="text-base font-medium">District *</Label>
+                              <Label htmlFor="district" className="text-base font-medium">District/Section *</Label>
               <Select 
                 value={districtId} 
                 onValueChange={setDistrictId}

@@ -66,7 +66,7 @@ export default function UserRoleTestPage() {
           <div>
             <h1 className="text-3xl font-bold tracking-tight">User Role Testing</h1>
             <p className="text-muted-foreground mt-1">
-              Test how different user roles see VIT assets
+              Test how different user roles see switchgear assets
             </p>
           </div>
           <Button onClick={testUserRole} disabled={loading}>

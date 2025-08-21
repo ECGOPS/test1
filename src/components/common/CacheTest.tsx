@@ -148,7 +148,7 @@ export function CacheTest() {
         {isLoadingVITAssets && (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-primary"></div>
-            Loading VIT assets...
+            Loading switchgear assets...
           </div>
         )}
       </CardContent>

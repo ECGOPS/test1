@@ -55,7 +55,7 @@ export default function SecondarySubstationInspectionDetailsPage({ inspection }:
               <Label>Region:</Label> <span>{inspection.region}</span>
             </div>
             <div>
-              <Label>District:</Label> <span>{inspection.district}</span>
+              <Label>District/Section:</Label> <span>{inspection.district}</span>
             </div>
             <div>
               <Label>Date:</Label> <span>{inspection.date}</span>

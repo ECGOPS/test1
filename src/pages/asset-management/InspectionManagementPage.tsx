@@ -1006,7 +1006,7 @@ export default function InspectionManagementPage() {
         const details = [
           { label: "Date", value: formatDate(inspection.date) },
           { label: "Region", value: inspection.region },
-          { label: "District", value: inspection.district },
+          { label: "District/Section", value: inspection.district },
           { label: "Type", value: inspection.type },
           { label: "Substation Name", value: inspection.substationName || "Not specified" },
           { label: "Inspected By", value: inspection.createdBy || "Unknown" },
@@ -1381,7 +1381,7 @@ export default function InspectionManagementPage() {
             user?.role === 'system_admin' || 
             user?.role === 'regional_engineer') && (
             <div className="space-y-2">
-              <Label>District</Label>
+                              <Label>District/Section</Label>
               <div className="w-full">
                 <Select
                   value={selectedDistrict}
@@ -1488,7 +1488,7 @@ export default function InspectionManagementPage() {
                 <TableHead>Date</TableHead>
                 <TableHead>Substation No</TableHead>
                 <TableHead>Region</TableHead>
-                <TableHead>District</TableHead>
+                                    <TableHead>District/Section</TableHead>
                 <TableHead>Type</TableHead>
                 <TableHead>Substation Type</TableHead>
                 <TableHead>Status</TableHead>

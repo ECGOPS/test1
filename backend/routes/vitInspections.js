@@ -34,8 +34,8 @@ router.get('/', requireRole(['system_admin', 'global_engineer', 'regional_engine
       });
     }
 
-    // Use optimized query for better performance
-    let queryStr = 'SELECT c.id, c.vitAssetId, c.inspectionDate, c.inspectedBy, c.status, c.notes, c.createdAt, c.updatedAt, c.region, c.district, c.feederName FROM c';
+    // Use optimized query for better performance - include all checklist fields
+    let queryStr = 'SELECT c.id, c.vitAssetId, c.inspectionDate, c.inspectedBy, c.status, c.notes, c.createdAt, c.updatedAt, c.region, c.district, c.feederName, c.rodentTermiteEncroachment, c.cleanDustFree, c.protectionButtonEnabled, c.recloserButtonEnabled, c.groundEarthButtonEnabled, c.acPowerOn, c.batteryPowerLow, c.handleLockOn, c.remoteButtonEnabled, c.gasLevelLow, c.earthingArrangementAdequate, c.noFusesBlown, c.noDamageToBushings, c.noDamageToHVConnections, c.insulatorsClean, c.paintworkAdequate, c.ptFuseLinkIntact, c.noCorrosion, c.silicaGelCondition, c.correctLabelling, c.remarks FROM c';
 
     // Apply role-based filtering with enhanced logging
     const filters = [];
@@ -111,7 +111,7 @@ router.get('/', requireRole(['system_admin', 'global_engineer', 'regional_engine
 
     // Count-only shortcut for better performance
     if (countOnly) {
-      const countQuery = queryStr.replace(/SELECT c\.id, c\.vitAssetId, c\.inspectionDate, c\.inspectedBy, c\.status, c\.notes, c\.createdAt, c\.updatedAt, c\.region, c\.district, c\.feederName FROM c/, 'SELECT VALUE COUNT(1) FROM c');
+      const countQuery = queryStr.replace(/SELECT c\.id, c\.vitAssetId, c\.inspectionDate, c\.inspectedBy, c\.status, c\.notes, c\.createdAt, c\.updatedAt, c\.region, c\.district, c\.feederName, c\.rodentTermiteEncroachment, c\.cleanDustFree, c\.protectionButtonEnabled, c\.recloserButtonEnabled, c\.groundEarthButtonEnabled, c\.acPowerOn, c\.batteryPowerLow, c\.handleLockOn, c\.remoteButtonEnabled, c\.gasLevelLow, c\.earthingArrangementAdequate, c\.noFusesBlown, c\.noDamageToBushings, c\.noDamageToHVConnections, c\.insulatorsClean, c\.paintworkAdequate, c\.ptFuseLinkIntact, c\.noCorrosion, c\.silicaGelCondition, c\.correctLabelling, c\.remarks FROM c/, 'SELECT VALUE COUNT(1) FROM c');
       const { resources: countResources } = await container.items.query(countQuery).fetchAll();
       const totalCount = countResources[0] ?? 0;
 
@@ -229,9 +229,35 @@ router.get('/:id', requireRole(['system_admin', 'global_engineer', 'regional_eng
 // POST (create)
 router.post('/', requireRole(['system_admin', 'global_engineer', 'regional_engineer', 'project_engineer', 'district_engineer', 'regional_general_manager', 'district_manager', 'ict', 'technician']), async (req, res) => {
   try {
+    console.log('[VITInspections] POST request received:', {
+      body: req.body,
+      bodyKeys: Object.keys(req.body),
+      bodyValues: Object.values(req.body),
+      hasChecklistFields: {
+        rodentTermiteEncroachment: req.body.rodentTermiteEncroachment,
+        cleanDustFree: req.body.cleanDustFree,
+        protectionButtonEnabled: req.body.protectionButtonEnabled,
+        batteryPowerLow: req.body.batteryPowerLow,
+        gasLevelLow: req.body.gasLevelLow,
+        silicaGelCondition: req.body.silicaGelCondition
+      }
+    });
+    
     const { resource } = await container.items.create(req.body);
+    
+    console.log('[VITInspections] Created inspection:', {
+      id: resource.id,
+      savedFields: Object.keys(resource),
+      hasChecklistData: {
+        rodentTermiteEncroachment: resource.rodentTermiteEncroachment,
+        cleanDustFree: resource.cleanDustFree,
+        protectionButtonEnabled: resource.protectionButtonEnabled
+      }
+    });
+    
     res.status(201).json(resource);
   } catch (err) {
+    console.error('[VITInspections] POST error:', err);
     res.status(500).json({ error: err.message });
   }
 });
@@ -240,9 +266,36 @@ router.post('/', requireRole(['system_admin', 'global_engineer', 'regional_engin
 router.put('/:id', requireRole(['system_admin', 'global_engineer', 'regional_engineer', 'project_engineer', 'district_engineer', 'regional_general_manager', 'district_manager', 'ict', 'technician']), async (req, res) => {
   try {
     const { id } = req.params;
+    
+    console.log('[VITInspections] PUT request received:', {
+      id,
+      body: req.body,
+      bodyKeys: Object.keys(req.body),
+      hasChecklistFields: {
+        rodentTermiteEncroachment: req.body.rodentTermiteEncroachment,
+        cleanDustFree: req.body.cleanDustFree,
+        protectionButtonEnabled: req.body.protectionButtonEnabled,
+        batteryPowerLow: req.body.batteryPowerLow,
+        gasLevelLow: req.body.gasLevelLow,
+        silicaGelCondition: req.body.silicaGelCondition
+      }
+    });
+    
     const { resource } = await container.item(id, id).replace(req.body);
+    
+    console.log('[VITInspections] Updated inspection:', {
+      id: resource.id,
+      savedFields: Object.keys(resource),
+      hasChecklistData: {
+        rodentTermiteEncroachment: resource.rodentTermiteEncroachment,
+        cleanDustFree: resource.cleanDustFree,
+        protectionButtonEnabled: resource.protectionButtonEnabled
+      }
+    });
+    
     res.json(resource);
   } catch (err) {
+    console.error('[VITInspections] PUT error:', err);
     res.status(500).json({ error: err.message });
   }
 });

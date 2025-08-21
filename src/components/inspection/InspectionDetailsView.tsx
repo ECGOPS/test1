@@ -77,7 +77,7 @@ export function InspectionDetailsView({
                     <p className="text-lg font-semibold">{inspection.region}</p>
                   </div>
                   <div className="bg-muted/50 p-4 rounded-lg border-l-4 border-blue-500">
-                    <p className="text-sm font-medium text-muted-foreground mb-1">District</p>
+                    <p className="text-sm font-medium text-muted-foreground mb-1">District/Section</p>
                     <p className="text-lg font-semibold">{inspection.district}</p>
                   </div>
                   <div className="bg-muted/50 p-4 rounded-lg border-l-4 border-blue-500">
