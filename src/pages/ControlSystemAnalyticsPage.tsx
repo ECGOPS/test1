@@ -173,8 +173,8 @@ export default function ControlSystemAnalyticsPage() {
     { id: 'occurrenceDate', label: 'Occurrence Date', sortField: 'occurrenceDate' },
     { id: 'region', label: 'Region', sortField: 'regionId' },
     { id: 'district', label: 'District/Section', sortField: 'districtId' },
-    { id: 'faultType', label: 'Fault Type', sortField: 'faultType' },
-    { id: 'specificFaultType', label: 'Specific Fault Type', sortField: 'specificFaultType' },
+    { id: 'faultType', label: 'Outage Category', sortField: 'faultType' },
+    { id: 'specificFaultType', label: 'Specific Outage Category', sortField: 'specificFaultType' },
     { id: 'description', label: 'Description', sortField: 'description' },
     { id: 'feederName', label: 'Feeder Name', sortField: 'feederName' },
     { id: 'voltageLevel', label: 'Voltage Level', sortField: 'voltageLevel' },
@@ -415,7 +415,7 @@ export default function ControlSystemAnalyticsPage() {
     }
   };
 
-  // Define all possible fault types
+  // Define all possible outage categories
   const faultTypes = [
     "Planned",
     "Unplanned",
@@ -424,7 +424,7 @@ export default function ControlSystemAnalyticsPage() {
     "GridCo Outages"
   ];
 
-  // Define specific fault types
+  // Define specific outage categories
   const specificFaultTypes = [
     "JUMPER CUT",
     "CONDUCTOR CUT",
@@ -467,12 +467,12 @@ export default function ControlSystemAnalyticsPage() {
       return false;
     }
 
-    // Apply fault type filter
+    // Apply outage category filter
     if (filterFaultType && filterFaultType !== "all" && outage.faultType !== filterFaultType) {
       return false;
     }
 
-    // Apply specific fault type filter
+    // Apply specific outage category filter
     if (filterSpecificFaultType && filterSpecificFaultType !== "all" && outage.specificFaultType !== filterSpecificFaultType) {
       return false;
     }
@@ -617,7 +617,7 @@ export default function ControlSystemAnalyticsPage() {
       return sum;
     }, 0) / (totalOutages || 1);
 
-    // Calculate fault type metrics
+    // Calculate outage category metrics
     const faultTypeMetrics = dataForMetrics.reduce((acc, outage) => {
       const type = outage.faultType || 'Unknown';
       acc[type] = (acc[type] || 0) + 1;
@@ -685,7 +685,7 @@ export default function ControlSystemAnalyticsPage() {
       });
     }
 
-    // Outages by type
+    // Outages by category
     const outagesByType = dataForCharts.reduce((acc, outage) => {
       const faultType = outage.faultType || 'Unknown';
       acc[faultType] = (acc[faultType] || 0) + 1;
@@ -705,7 +705,7 @@ export default function ControlSystemAnalyticsPage() {
       return acc;
     }, {} as Record<string, number>);
 
-    // Add repair duration by type
+    // Add repair duration by category
     const repairDurationByType = dataForCharts.reduce((acc, outage) => {
       if (outage.repairStartDate && outage.repairEndDate) {
         const duration = (new Date(outage.repairEndDate).getTime() - new Date(outage.repairStartDate).getTime()) / (1000 * 60 * 60); // hours
@@ -715,14 +715,14 @@ export default function ControlSystemAnalyticsPage() {
       return acc;
     }, {} as Record<string, number>);
 
-    // Calculate average repair duration by type
+    // Calculate average repair duration by category
     const averageRepairDurationByType = Object.entries(repairDurationByType).reduce((acc, [type, totalDuration]) => {
       const count = outagesByType[type] || 1;
       acc[type] = Number((totalDuration / count).toFixed(2));
       return acc;
     }, {} as Record<string, number>);
 
-    // Add customer interruption duration by type
+    // Add customer interruption duration by category
     const customerInterruptionDurationByType = dataForCharts.reduce((acc, outage) => {
       if (outage.occurrenceDate && outage.restorationDate) {
         const duration = (new Date(outage.restorationDate).getTime() - new Date(outage.occurrenceDate).getTime()) / (1000 * 60 * 60); // hours
@@ -816,8 +816,8 @@ export default function ControlSystemAnalyticsPage() {
       { id: 'occurrenceDate', label: 'Occurrence Date', accessor: (outage: any) => formatDate(outage.occurrenceDate) },
           { id: 'region', label: 'Region', accessor: (outage: any) => safeRegions.find(r => r.id === outage.regionId)?.name || '' },
           { id: 'district', label: 'District/Section', accessor: (outage: any) => safeDistricts.find(d => d.id === outage.districtId)?.name || '' },
-      { id: 'faultType', label: 'Fault Type', accessor: (outage: any) => outage.faultType || '' },
-      { id: 'specificFaultType', label: 'Specific Fault Type', accessor: (outage: any) => outage.specificFaultType || '' },
+      { id: 'faultType', label: 'Outage Category', accessor: (outage: any) => outage.faultType || '' },
+      { id: 'specificFaultType', label: 'Specific Outage Category', accessor: (outage: any) => outage.specificFaultType || '' },
       { id: 'description', label: 'Description', accessor: (outage: any) => outage.description || '' },
       { id: 'feederName', label: 'Feeder Name', accessor: (outage: any) => outage.feederName || '' },
       { id: 'voltageLevel', label: 'Voltage Level', accessor: (outage: any) => outage.voltageLevel || '' },
@@ -1960,13 +1960,13 @@ export default function ControlSystemAnalyticsPage() {
                   </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label>Fault Type</Label>
+                  <Label>Outage Category</Label>
                   <Select value={filterFaultType} onValueChange={setFilterFaultType}>
                     <SelectTrigger>
-                      <SelectValue placeholder="Select fault type" />
+                      <SelectValue placeholder="Select outage category" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="all">All Fault Types</SelectItem>
+                      <SelectItem value="all">All Outage Categories</SelectItem>
                       {faultTypes.map(type => (
                         <SelectItem key={type} value={type}>
                           {type}
@@ -1976,14 +1976,14 @@ export default function ControlSystemAnalyticsPage() {
                   </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label>Specific Fault Type</Label>
+                  <Label>Specific Outage Category</Label>
                   <Select 
                     value={filterSpecificFaultType} 
                     onValueChange={setFilterSpecificFaultType}
                     disabled={filterFaultType === "all" || filterFaultType === "Planned" || filterFaultType === "ECG Load Shedding" || filterFaultType === "GridCo Outages"}
                   >
                     <SelectTrigger>
-                      <SelectValue placeholder="Select specific fault type" />
+                      <SelectValue placeholder="Select specific outage category" />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="all">All Specific Types</SelectItem>
@@ -2130,8 +2130,8 @@ export default function ControlSystemAnalyticsPage() {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <Card className="p-6 bg-slate-50 dark:bg-slate-950/50 hover:bg-slate-100 dark:hover:bg-slate-900/50 transition-colors">
                 <CardHeader className="pb-4">
-                  <CardTitle className="text-slate-700 dark:text-slate-300">Outages by Type</CardTitle>
-                  <CardDescription className="text-slate-500 dark:text-slate-400">Distribution of outage types</CardDescription>
+                  <CardTitle className="text-slate-700 dark:text-slate-300">Outages by Category</CardTitle>
+                                      <CardDescription className="text-slate-500 dark:text-slate-400">Distribution of outage categories</CardDescription>
                 </CardHeader>
                 <CardContent>
                   {renderChart(chartData.byType)}
@@ -2148,8 +2148,8 @@ export default function ControlSystemAnalyticsPage() {
               </Card>
               <Card className="p-6 bg-slate-50 dark:bg-slate-950/50 hover:bg-slate-100 dark:hover:bg-slate-900/50 transition-colors">
                 <CardHeader className="pb-4">
-                  <CardTitle className="text-slate-700 dark:text-slate-300">Repair Duration by Type</CardTitle>
-                  <CardDescription className="text-slate-500 dark:text-slate-400">Average repair duration for each outage type</CardDescription>
+                  <CardTitle className="text-slate-700 dark:text-slate-300">Repair Duration by Category</CardTitle>
+                                      <CardDescription className="text-slate-500 dark:text-slate-400">Average repair duration for each outage category</CardDescription>
                 </CardHeader>
                 <CardContent>
                   {renderChart(chartData.repairDurationByType)}

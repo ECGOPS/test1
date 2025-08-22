@@ -126,7 +126,7 @@ const AnalyticsCharts: React.FC<AnalyticsChartsProps> = ({ filteredFaults }) => 
     { name: 'Customers Affected', value: outageMetricsData.customersAffected },
   ];
 
-  // Count faults by type
+  // Count faults by category
   const outageTypeCount = filteredFaults.reduce((acc, fault) => {
     acc[fault.faultType] = (acc[fault.faultType] || 0) + 1;
     return acc;
@@ -274,7 +274,7 @@ const AnalyticsCharts: React.FC<AnalyticsChartsProps> = ({ filteredFaults }) => 
         <TabsList className="grid grid-cols-3 mb-8 w-full max-w-md mx-auto">
           <TabsTrigger value="performance">Reliability</TabsTrigger>
           <TabsTrigger value="impact">Impact</TabsTrigger>
-          <TabsTrigger value="types">Outage Types</TabsTrigger>
+                          <TabsTrigger value="types">Outage Categories</TabsTrigger>
         </TabsList>
         
         <TabsContent value="performance">
@@ -308,10 +308,10 @@ const AnalyticsCharts: React.FC<AnalyticsChartsProps> = ({ filteredFaults }) => 
         <TabsContent value="types">
           <Card>
             <CardHeader>
-              <CardTitle>Outage Type Distribution</CardTitle>
-              <CardDescription>
-                Number of outages by type
-              </CardDescription>
+                              <CardTitle>Outage Category Distribution</CardTitle>
+                              <CardDescription>
+                  Number of outages by category
+                </CardDescription>
             </CardHeader>
             <CardContent>
               {renderChart(outageTypeData)}

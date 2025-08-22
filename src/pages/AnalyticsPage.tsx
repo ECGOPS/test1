@@ -177,7 +177,7 @@ export default function AnalyticsPage() {
     { id: 'district', label: 'District/Section' },
     { id: 'occurrenceDate', label: 'Occurrence Date' },
     { id: 'typeOfOutage', label: 'Type of Outage' }, // moved before status
-    { id: 'specificFaultType', label: 'Specific Fault Type' }, // moved before status
+    { id: 'specificFaultType', label: 'Specific Outage Category' }, // moved before status
     { id: 'status', label: 'Status' },
     { id: 'outageDuration', label: 'Outage Duration' },
     { id: 'repairDuration', label: 'Repair Duration' },
@@ -1341,7 +1341,7 @@ export default function AnalyticsPage() {
   const exportDetailed = () => {
     const headers = [
       'ID', 'Type', 'Region', 'District/Section', 'Occurrence Date', 'Restoration Date', 
-      'Status', 'Fault Type', 'Specific Fault Type', 'Duration (hours)', 'Created By', 'Created At',
+      'Status', 'Outage Category', 'Specific Outage Category', 'Duration (hours)', 'Created By', 'Created At',
       // Common fields for both types
       'Rural Customers Affected', 'Urban Customers Affected', 'Metro Customers Affected',
       // OP5 specific fields
@@ -1618,7 +1618,7 @@ export default function AnalyticsPage() {
       // Prepare headers
       const headers = [
         'Fault ID',
-        'Fault Type',
+        'Outage Category',
         'Region',
         'District',
         'Fault Location',
@@ -2051,7 +2051,7 @@ export default function AnalyticsPage() {
     if (visibleColumns.district) headers.push('District');
     if (visibleColumns.occurrenceDate) headers.push('Occurrence Date');
     if (visibleColumns.typeOfOutage) headers.push('Type of Outage'); // moved before status
-    if (visibleColumns.specificFaultType) headers.push('Specific Fault Type'); // moved before status
+    if (visibleColumns.specificFaultType) headers.push('Specific Outage Category'); // moved before status
     if (visibleColumns.status) headers.push('Status');
     if (visibleColumns.restorationDate) headers.push('Restoration Date');
     if (visibleColumns.outageDuration) headers.push('Outage Duration');
@@ -2432,15 +2432,15 @@ export default function AnalyticsPage() {
                 </SelectContent>
               </Select>
             </div>
-            {/* Fault Type Select */}
+            {/* Outage Category Select */}
             <div>
-               <Label htmlFor="fault-type-select" className="text-xs text-muted-foreground">Outage Type</Label>
+               <Label htmlFor="fault-type-select" className="text-xs text-muted-foreground">Outage Category</Label>
               <Select
                 value={selectedFaultType}
                 onValueChange={handleFaultTypeChange}
               >
                 <SelectTrigger id="fault-type-select" className="mt-1">
-                  <SelectValue placeholder="Select Outage Type" />
+                  <SelectValue placeholder="Select Outage Category" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Types</SelectItem>
@@ -2453,16 +2453,16 @@ export default function AnalyticsPage() {
               </Select>
             </div>
 
-            {/* Specific Fault Type Select */}
+            {/* Specific Outage Category Select */}
             <div>
-              <Label htmlFor="specific-fault-type-select" className="text-xs text-muted-foreground">Specific Fault Type</Label>
+              <Label htmlFor="specific-fault-type-select" className="text-xs text-muted-foreground">Specific Outage Category</Label>
               <Select
                 value={filterSpecificFaultType || "all"}
                 onValueChange={setFilterSpecificFaultType}
                 disabled={selectedFaultType === "all" || selectedFaultType === "Planned" || selectedFaultType === "ECG Load Shedding" || selectedFaultType === "GridCo Outages"}
               >
                 <SelectTrigger id="specific-fault-type-select" className="mt-1">
-                  <SelectValue placeholder="Select Specific Fault Type" />
+                  <SelectValue placeholder="Select Specific Outage Category" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Specific Types</SelectItem>
@@ -3323,7 +3323,7 @@ export default function AnalyticsPage() {
                           {visibleColumns.district && <TableHead className="text-xs sm:text-sm">District/Section</TableHead>}
                           {visibleColumns.occurrenceDate && <TableHead className="text-xs sm:text-sm">Occurrence Date</TableHead>}
                           {visibleColumns.typeOfOutage && <TableHead className="text-xs sm:text-sm">Type of Outage</TableHead>} {/* moved before status */}
-                          {visibleColumns.specificFaultType && <TableHead className="text-xs sm:text-sm">Specific Fault Type</TableHead>} {/* moved before status */}
+                          {visibleColumns.specificFaultType && <TableHead className="text-xs sm:text-sm">Specific Outage Category</TableHead>} {/* moved before status */}
                           {visibleColumns.status && <TableHead className="text-xs sm:text-sm">Status</TableHead>}
                           {visibleColumns.restorationDate && <TableHead className="text-xs sm:text-sm">Restoration Date</TableHead>}
                           {visibleColumns.outageDuration && <TableHead className="text-xs sm:text-sm">Outage Duration</TableHead>}
