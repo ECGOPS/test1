@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { format } from "date-fns";
 import { PermissionService } from "@/services/PermissionService";
+import { LoggingService } from "@/services/LoggingService";
 
 export default function FaultDetailsPage() {
   const { id } = useParams<{ id: string }>();
@@ -74,6 +75,19 @@ export default function FaultDetailsPage() {
     
     if (window.confirm("Are you sure you want to delete this fault?")) {
       try {
+        // Log the delete action before deleting
+        await LoggingService.getInstance().logDeleteAction(
+          user?.id || 'unknown',
+          user?.name || 'unknown',
+          user?.role || 'unknown',
+          'fault',
+          fault.id,
+          fault, // deleted data
+          `Deleted fault: ${fault.faultType || fault.id}`,
+          fault.region,
+          fault.district
+        );
+
         await FaultService.deleteFault(fault.id);
         navigate("/faults");
       } catch (err) {

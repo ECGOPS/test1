@@ -49,7 +49,7 @@ export default function ReportFaultPage() {
         <div className="flex flex-col gap-4">
           <div className="flex items-center justify-between">
             <div>
-              <h1 className="text-2xl font-serif">Report Fault</h1>
+              <h1 className="text-2xl font-serif">Log Fault</h1>
               <p className="text-muted-foreground">Create a new fault report</p>
             </div>
             <div className="flex items-center gap-3">

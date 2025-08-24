@@ -38,6 +38,7 @@ import { Layout } from "@/components/layout/Layout";
 import { formatDuration } from "@/utils/calculations";
 import { Textarea } from "@/components/ui/textarea";
 import { v4 as uuidv4 } from "uuid";
+import { LoggingService } from "@/services/LoggingService";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 
@@ -602,6 +603,20 @@ export default function EditOP5FaultPage() {
         fusePhase: formDataToSubmit.fusePhase,
         description: formDataToSubmit.description
       });
+
+      // Log the edit action before updating
+      await LoggingService.getInstance().logEditAction(
+        user?.uid || 'unknown',
+        user?.name || 'unknown',
+        user?.role || 'unknown',
+        'op5_fault',
+        fault.id,
+        fault, // old values
+        formDataToSubmit, // new values
+        `Updated OP5 fault: ${fault.specificFaultType || fault.id}`,
+        fault.region,
+        fault.district
+      );
 
       await updateOP5Fault(fault.id, formDataToSubmit);
       toast.success("Fault updated successfully");

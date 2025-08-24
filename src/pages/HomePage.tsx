@@ -53,7 +53,7 @@ export default function HomePage() {
         <div className="container mx-auto px-4 flex flex-col md:flex-row items-center">
           <div className="md:w-1/2 space-y-6">
             <h1 className="text-4xl md:text-5xl font-bold">
-              Power Distribution Fault Management System
+              ECG Network Management System
             </h1>
             <p className="text-xl">
               A comprehensive solution for the Electricity Company of Ghana to manage power distribution faults efficiently across ECG operational areas.

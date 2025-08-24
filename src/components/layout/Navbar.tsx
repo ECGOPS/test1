@@ -155,7 +155,7 @@ export function Navbar() {
                         )
                       }
                     >
-                      Report Fault
+                      Log Fault
                     </NavLink>
                     
                     {/* Analytics Links */}
@@ -244,6 +244,19 @@ export function Navbar() {
                           }
                         >
                           Network Inspection
+                        </NavLink>
+                        <NavLink 
+                          to="/asset-management/equipment-failure-reporting" 
+                          className={({ isActive }) =>
+                            cn(
+                              "px-3 py-2 rounded-md transition-colors",
+                              isActive 
+                                ? "bg-primary/10 text-primary font-medium" 
+                                : "text-foreground hover:text-primary hover:bg-primary/5"
+                            )
+                          }
+                        >
+                          Equipment Failure Reporting
                         </NavLink>
                       </>
                     )}

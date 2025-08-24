@@ -3,6 +3,7 @@ import { useData } from "@/contexts/DataContext";
 import { useAzureADAuth } from "@/contexts/AzureADAuthContext";
 import { useOffline } from "@/contexts/OfflineContext";
 import { apiRequest } from "@/lib/api";
+import { LoggingService } from "@/services/LoggingService";
 import { cache } from "@/utils/cache";
 
 import { Layout } from "@/components/layout/Layout";
@@ -439,6 +440,19 @@ export default function OverheadLineInspectionPage() {
 
     // Handle online inspection deletion
     try {
+      // Log the delete action before deleting
+      await LoggingService.getInstance().logDeleteAction(
+        user?.id || 'unknown',
+        user?.name || 'unknown',
+        user?.role || 'unknown',
+        'overhead_line_inspection',
+        inspection.id,
+        inspection, // deleted data
+        `Deleted overhead line inspection: ${inspection.feederName || inspection.id}`,
+        inspection.region,
+        inspection.district
+      );
+
       await deleteNetworkInspection(inspection.id);
       toast.success("Inspection deleted successfully");
       
@@ -499,9 +513,36 @@ export default function OverheadLineInspectionPage() {
 
       // Online flow - proceed with normal API calls
       if (editingInspection) {
+        // Log the edit action before updating
+        await LoggingService.getInstance().logEditAction(
+          user?.id || 'unknown',
+          user?.name || 'unknown',
+          user?.role || 'unknown',
+          'overhead_line_inspection',
+          editingInspection.id,
+          editingInspection, // old values
+          inspection, // new values
+          `Updated overhead line inspection: ${inspection.feederName || inspection.id}`,
+          inspection.region,
+          inspection.district
+        );
+
         await updateNetworkInspection(editingInspection.id, inspection);
         toast.success("Inspection updated successfully");
       } else {
+        // Log the create action
+        await LoggingService.getInstance().logAction(
+          user?.id || 'unknown',
+          user?.name || 'unknown',
+          user?.role || 'unknown',
+          'create',
+          'overhead_line_inspection',
+          'unknown', // ID will be assigned by backend
+          `Created new overhead line inspection: ${inspection.feederName || 'Unknown feeder'}`,
+          inspection.region,
+          inspection.district
+        );
+
         await addNetworkInspection(inspection);
         toast.success("Inspection created successfully");
       }

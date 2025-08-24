@@ -9,6 +9,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { format } from 'date-fns';
 import { toast } from '@/components/ui/sonner';
 import webSocketService from '@/services/WebSocketServiceEnhanced';
+import { LoggingService } from '@/services/LoggingService';
 import { Trash2, Edit, Eye, AlertCircle, Bell, Info, X, Wifi, WifiOff } from 'lucide-react';
 
 interface BroadcastMessage {
@@ -16,7 +17,8 @@ interface BroadcastMessage {
   message: string;
   createdAt?: string | { _seconds: number; _nanoseconds: number };
   timestamp?: string; // Add timestamp field that comes from WebSocket
-  createdBy: string;
+  createdBy?: string;
+  targetRegions?: string;
   priority: "low" | "medium" | "high";
 }
 
@@ -74,7 +76,9 @@ export function BroadcastMessage() {
           if (existing.id === message.id) return true;
           
           // Check if it's the same message content from the same user
-          if (existing.message === message.message && existing.createdBy === message.createdBy) {
+          const existingCreator = existing.createdBy || existing.targetRegions || 'Unknown';
+          const messageCreator = message.createdBy || message.targetRegions || 'Unknown';
+          if (existing.message === message.message && existingCreator === messageCreator) {
             // Try to compare timestamps, handling different formats
             try {
               const existingTime = existing.timestamp || existing.createdAt;
@@ -192,6 +196,24 @@ export function BroadcastMessage() {
 
   const deleteMessage = async (messageId: string) => {
     try {
+      // Find the message to log deletion details
+      const messageToDelete = messages.find(msg => msg.id === messageId);
+      
+      // Log the delete action before deleting
+      if (messageToDelete) {
+        await LoggingService.getInstance().logDeleteAction(
+          user?.id || 'unknown',
+          user?.name || 'unknown',
+          user?.role || 'unknown',
+          'broadcast_message',
+          messageId,
+          messageToDelete, // deleted data
+          `Deleted broadcast message: ${messageToDelete.message.substring(0, 50)}${messageToDelete.message.length > 50 ? '...' : ''}`,
+          user?.region,
+          user?.district
+        );
+      }
+
       await webSocketService.deleteBroadcastMessage(messageId);
       toast.success('Message deleted successfully');
       // Reload messages - WebSocket will handle this
@@ -304,7 +326,7 @@ export function BroadcastMessage() {
                         {message.message}
                       </p>
                       <div className="mt-2 flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
-                        <span className="font-medium">{message.createdBy}</span>
+                        <span className="font-medium">{message.createdBy || message.targetRegions || 'Unknown'}</span>
                         <span>•</span>
                         <span>{formatTimestamp(message)}</span>
                         <span>•</span>

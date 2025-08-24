@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/components/ui/sonner';
 import { apiRequest } from '@/lib/api';
 import webSocketService from '@/services/WebSocketServiceEnhanced';
+import { LoggingService } from '@/services/LoggingService';
 import { ChevronDown, ChevronUp, Send, Wifi, WifiOff } from "lucide-react";
 
 export function BroadcastMessageForm() {
@@ -45,12 +46,40 @@ export function BroadcastMessageForm() {
           priority,
           user?.name || 'unknown'
         );
+        
+        // Log the broadcast message creation
+        await LoggingService.getInstance().logAction(
+          user?.id || 'unknown',
+          user?.name || 'unknown',
+          user?.role || 'unknown',
+          'create',
+          'broadcast_message',
+          'websocket', // ID for WebSocket messages
+          `Created broadcast message: ${message.substring(0, 50)}${message.length > 50 ? '...' : ''}`,
+          user?.region,
+          user?.district
+        );
+        
         toast.success('Broadcast message sent via WebSocket');
       } else {
-        await apiRequest('/api/broadcastMessages', {
+        const response = await apiRequest('/api/broadcastMessages', {
           method: 'POST',
           body: JSON.stringify(messageData),
         });
+        
+        // Log the broadcast message creation
+        await LoggingService.getInstance().logAction(
+          user?.id || 'unknown',
+          user?.name || 'unknown',
+          user?.role || 'unknown',
+          'create',
+          'broadcast_message',
+          response?.id || 'api',
+          `Created broadcast message: ${message.substring(0, 50)}${message.length > 50 ? '...' : ''}`,
+          user?.region,
+          user?.district
+        );
+        
         toast.success('Broadcast message sent via API');
       }
 

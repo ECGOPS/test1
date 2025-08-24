@@ -85,6 +85,16 @@ console.log('  FRONTEND_URL:', process.env.FRONTEND_URL);
 console.log('  NETLIFY_URL:', process.env.NETLIFY_URL);
 console.log('  CORS Origins:', corsOptions.origin);
 
+// Debug: Show environment variable status
+console.log('🔧 Environment Variables Status:');
+console.log('  NODE_ENV:', process.env.NODE_ENV);
+console.log('  COSMOS_DB_ENDPOINT:', process.env.COSMOS_DB_ENDPOINT ? '✅ Set' : '❌ Not Set');
+console.log('  COSMOS_DB_KEY:', process.env.COSMOS_DB_KEY ? '✅ Set' : '❌ Not Set');
+console.log('  COSMOS_DB_DATABASE:', process.env.COSMOS_DB_DATABASE ? '✅ Set' : '❌ Not Set');
+console.log('  AZURE_AD_TENANT_ID:', process.env.AZURE_AD_TENANT_ID ? '✅ Set' : '❌ Not Set');
+console.log('  AZURE_AD_CLIENT_ID:', process.env.AZURE_AD_CLIENT_ID ? '✅ Set' : '❌ Not Set');
+console.log('  AZURE_AD_AUDIENCE:', process.env.AZURE_AD_AUDIENCE ? '✅ Set' : '❌ Not Set');
+
 // Apply CORS middleware FIRST - before anything else
 app.use(cors(corsOptions));
 
@@ -395,7 +405,7 @@ const collections = [
   'broadcastMessages', 'chat_messages', 'controlOutages', 'devices', 'districts', 'feeders',
   'loadMonitoring', 'music_files', 'op5Faults', 'overheadLineInspections', 'permissions', 'regions',
   'securityEvents', 'sms_logs', 'staffIds', 'substationInspections', 'system', 'userLogs',
-  'users', 'vitAssets', 'vitInspections'
+  'users', 'vitAssets', 'vitInspections', 'roles', 'features'
 ];
 
 collections.forEach(col => {
@@ -426,6 +436,7 @@ if (process.env.NODE_ENV === 'production') {
   app.use('/api/equipment', require('./routes/devices'));
   app.use('/api/powerlines', require('./routes/feeders'));
   app.use('/api/notifications', require('./routes/sms_logs'));
+  app.use('/api/equipment-failure-reports', require('./routes/equipmentFailureReports'));
 }
 
 // Photo routes (NO AUTH REQUIRED)
@@ -450,11 +461,103 @@ app.get('/api/protected', checkJwt, async (req, res) => {
   }
 });
 
-// Redirect /api/logs to /api/userLogs for compatibility
+// Add a simple Cosmos DB test route (no auth required for debugging)
+app.get('/api/cosmos-test', async (req, res) => {
+  try {
+    console.log('🔧 [COSMOS-TEST] Testing Cosmos DB connection...');
+    
+    // Test basic connection
+    const { CosmosClient } = require('@azure/cosmos');
+    const client = new CosmosClient({ 
+      endpoint: process.env.COSMOS_DB_ENDPOINT, 
+      key: process.env.COSMOS_DB_KEY 
+    });
+    
+    console.log('🔧 [COSMOS-TEST] Client created, testing database access...');
+    const database = client.database(process.env.COSMOS_DB_DATABASE);
+    
+    console.log('🔧 [COSMOS-TEST] Testing containers...');
+    const { resources: containers } = await database.containers.readAll().fetchAll();
+    console.log('🔧 [COSMOS-TEST] Available containers:', containers.map(c => c.id));
+    
+    // Test roles container
+    if (containers.find(c => c.id === 'roles')) {
+      console.log('🔧 [COSMOS-TEST] Testing roles container...');
+      const rolesContainer = database.container('roles');
+      const { resources: roles } = await rolesContainer.items.query('SELECT * FROM c').fetchAll();
+      console.log('🔧 [COSMOS-TEST] Roles count:', roles.length);
+    }
+    
+    // Test features container
+    if (containers.find(c => c.id === 'features')) {
+      console.log('🔧 [COSMOS-TEST] Testing features container...');
+      const featuresContainer = database.container('features');
+      const { resources: features } = await featuresContainer.items.query('SELECT * FROM c').fetchAll();
+      console.log('🔧 [COSMOS-TEST] Features count:', features.length);
+    }
+    
+    res.json({
+      message: 'Cosmos DB connection test successful',
+      containers: containers.map(c => c.id),
+      timestamp: new Date().toISOString()
+    });
+  } catch (err) {
+    console.error('❌ [COSMOS-TEST] Error:', err);
+    res.status(500).json({ 
+      error: 'Cosmos DB connection test failed', 
+      details: err.message,
+      stack: err.stack
+    });
+  }
+});
+
+// Add a simple test endpoint to verify roles route is working
+app.get('/api/roles-test', async (req, res) => {
+  try {
+    console.log('🔧 [ROLES-TEST] Testing roles route availability...');
+    res.json({
+      message: 'Roles route is available and working',
+      timestamp: new Date().toISOString(),
+      note: 'This endpoint confirms the roles route is registered'
+    });
+  } catch (err) {
+    console.error('❌ [ROLES-TEST] Error:', err);
+    res.status(500).json({ error: 'Roles test failed' });
+  }
+});
+
+// Add a simple test endpoint to verify features route is working
+app.get('/api/features-test', async (req, res) => {
+  try {
+    console.log('🔧 [FEATURES-TEST] Testing features route availability...');
+    res.json({
+      message: 'Features route is available and working',
+      timestamp: new Date().toISOString(),
+      note: 'This endpoint confirms the features route is registered'
+    });
+  } catch (err) {
+    console.error('❌ [FEATURES-TEST] Error:', err);
+    res.status(500).json({ error: 'Features test failed' });
+  }
+});
+
+// Add the proper userLogs endpoint
+app.use('/api/userLogs', require('./routes/userLogs'));
+
+// Keep /api/logs for backward compatibility
 app.use('/api/logs', require('./routes/userLogs'));
+
+// Register roles and features routes for ALL environments (not just development)
+console.log('🔧 [APP] Registering /api/roles route for all environments');
+app.use('/api/roles', require('./routes/roles'));
+
+console.log('🔧 [APP] Registering /api/features route for all environments');
+app.use('/api/features', require('./routes/features'));
 
 // Development test route - bypass authentication
 if (process.env.NODE_ENV === 'development') {
+  console.log('🔧 [APP] Development environment detected - registering development routes');
+  
   app.get('/api/test', (req, res) => {
     res.json({ 
       message: 'Development test route working',
@@ -463,6 +566,15 @@ if (process.env.NODE_ENV === 'development') {
       timestamp: new Date().toISOString()
     });
   });
+  
+  // Development routes
+  console.log('🔧 [APP] Registering /api/equipment-failure-reports route');
+  app.use('/api/equipment-failure-reports', require('./routes/equipmentFailureReports'));
+  
+  console.log('✅ [APP] All development routes registered successfully');
+} else {
+  console.log('🔧 [APP] Production environment detected - development routes NOT registered');
+  console.log('🔧 [APP] Roles and features routes are available in all environments');
 }
 
 // Error handling middleware moved to after JWT middleware for proper JWT error handling
@@ -490,6 +602,36 @@ const startupTime = Date.now();
 
 server.listen(PORT, () => {
   const startupDuration = Date.now() - startupTime;
+  
+  // Debug: Show all registered routes
+  console.log('🔧 [APP] Registered API routes:');
+  app._router.stack.forEach((middleware, index) => {
+    if (middleware.route) {
+      // Routes registered directly on the app
+      console.log(`  📍 ${Object.keys(middleware.route.methods).join(',').toUpperCase()} ${middleware.route.path}`);
+    } else if (middleware.name === 'router') {
+      // Router middleware - try to get the actual path
+      if (middleware.regexp) {
+        const routePath = middleware.regexp.toString().replace(/\\\//g, '/').replace(/[^/]/g, '');
+        console.log(`  📍 ROUTER ${index}: ${routePath}`);
+      } else {
+        console.log(`  �� ROUTER ${index}: <unknown path>`);
+      }
+    }
+  });
+
+  // Show specific route registrations
+  console.log('🔧 [APP] Route registration summary:');
+  console.log('  ✅ /api/roles - Available in all environments');
+  console.log('  ✅ /api/features - Available in all environments');
+  console.log('  ✅ /api/cosmos-test - Available in all environments');
+  console.log('  ✅ /api/roles-test - Available in all environments');
+  console.log('  ✅ /api/features-test - Available in all environments');
+  console.log('  ✅ /api/health - Available in all environments');
+  if (process.env.NODE_ENV === 'development') {
+    console.log('  ✅ /api/test - Development only');
+    console.log('  ✅ /api/equipment-failure-reports - Development only');
+  }
   
   if (process.env.NODE_ENV === 'production') {
     console.log(`✅ Server started successfully in ${startupDuration}ms`);

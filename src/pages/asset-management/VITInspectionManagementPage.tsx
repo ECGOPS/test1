@@ -53,6 +53,7 @@ import { AccessControlWrapper } from '@/components/access-control/AccessControlW
 import { useAzureADAuth } from "@/contexts/AzureADAuthContext";
 import { apiRequest } from '@/lib/api';
 import { debounce } from 'lodash';
+import { LoggingService } from '@/services/LoggingService';
 
 // Add type declaration for jsPDF with autotable extensions
 declare module "jspdf" {
@@ -736,6 +737,26 @@ function InspectionRecordsTable({ onViewDetails, onEditInspection, onViewAsset }
 
   const handleDeleteInspection = (id: string) => {
     if (window.confirm("Are you sure you want to delete this inspection record?")) {
+      // Find the inspection to log deletion details
+      const inspectionToDelete = vitInspections.find(inspection => inspection.id === id);
+      
+      if (inspectionToDelete) {
+        // Log the delete action before deleting
+        LoggingService.getInstance().logDeleteAction(
+          user?.id || 'unknown',
+          user?.name || 'unknown',
+          user?.role || 'unknown',
+          'vit_inspection',
+          id,
+          inspectionToDelete, // deleted data
+          `Deleted VIT inspection record: ${inspectionToDelete.inspectionDate || id}`,
+          user?.region,
+          user?.district
+        ).catch(error => {
+          console.error('Error logging delete action:', error);
+        });
+      }
+
       deleteVITInspection(id);
       toast.success("Inspection record deleted successfully");
     }

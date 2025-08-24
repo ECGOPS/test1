@@ -348,30 +348,25 @@ export function FeederManagement() {
       // Use FeederService for offline support
       await feederService.updateFeeder(selectedFeeder.id, updateData);
 
-      // Log the action
+      // Log the edit action with before/after values
       if (user?.uid && user?.name && user?.role) {
-        console.log("[Update] LoggingService.logAction will be called with:", {
-          userId: user.uid,
-          userName: user.name,
-          userRole: user.role,
-          id: selectedFeeder.id,
-          feederName: selectedFeeder.name,
-          bspPss: selectedFeeder.bspPss,
-          region: selectedFeeder.region,
-          district: selectedFeeder.district
-        });
-        const loggingService = LoggingService.getInstance();
-        await loggingService.logAction(
-          user.uid,
-          user.name,
-          user.role,
-          "Update",
-          "Feeder",
-          selectedFeeder.id,
-          `Updated feeder ${selectedFeeder.name} in ${selectedFeeder.region}${selectedFeeder.district ? `, ${selectedFeeder.district}` : ''}`,
-          selectedFeeder.region,
-          selectedFeeder.district
-        );
+        // Find the original feeder data for comparison
+        const originalFeeder = feeders.find(f => f.id === selectedFeeder.id);
+        
+        if (originalFeeder) {
+          await LoggingService.getInstance().logEditAction(
+            user.uid,
+            user.name,
+            user.role,
+            'feeder',
+            selectedFeeder.id,
+            originalFeeder, // old values
+            updateData, // new values
+            `Updated feeder ${selectedFeeder.name} in ${selectedFeeder.region}${selectedFeeder.district ? `, ${selectedFeeder.district}` : ''}`,
+            selectedFeeder.region,
+            selectedFeeder.district
+          );
+        }
       }
 
       setFeeders(feeders.map(f => f.id === selectedFeeder.id ? selectedFeeder : f));
@@ -398,26 +393,15 @@ export function FeederManagement() {
       await feederService.deleteFeeder(id);
       setFeeders(feeders.filter(f => f.id !== id));
 
-      // Log the action
+      // Log the delete action with complete data preservation
       if (user?.uid && user?.name && user?.role) {
-        console.log("[Delete] LoggingService.logAction will be called with:", {
-          userId: user.uid,
-          userName: user.name,
-          userRole: user.role,
-          id,
-          feederName: feederToDelete.name,
-          bspPss: feederToDelete.bspPss,
-          region: feederToDelete.region,
-          district: feederToDelete.district
-        });
-        const loggingService = LoggingService.getInstance();
-        await loggingService.logAction(
+        await LoggingService.getInstance().logDeleteAction(
           user.uid,
           user.name,
           user.role,
-          "Delete",
-          "Feeder",
+          'feeder',
           id,
+          feederToDelete, // deleted data
           `Deleted feeder ${feederToDelete.name} from ${feederToDelete.region}${feederToDelete.district ? `, ${feederToDelete.district}` : ''}`,
           feederToDelete.region,
           feederToDelete.district

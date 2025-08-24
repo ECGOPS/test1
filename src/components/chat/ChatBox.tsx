@@ -7,6 +7,7 @@ import { Send, Minimize2, Maximize2, Edit, Trash2, Paperclip, Bell, Wifi, WifiOf
 import { useAzureADAuth } from "@/contexts/AzureADAuthContext";
 import { ChatService, ChatMessage } from "@/services/ChatService";
 import webSocketService from '@/services/WebSocketServiceEnhanced';
+import { LoggingService } from '@/services/LoggingService';
 import { isProduction } from '@/config/websocket';
 import { SafeText } from '@/components/ui/safe-display';
 
@@ -322,6 +323,25 @@ export function ChatBox() {
     }
 
     try {
+      // Find the original message to log the changes
+      const originalMessage = messages.find(msg => msg.id === editingMessageId);
+      
+      if (originalMessage) {
+        // Log the edit action before updating
+        await LoggingService.getInstance().logEditAction(
+          user?.id || 'unknown',
+          user?.name || 'unknown',
+          user?.role || 'unknown',
+          'chat_message',
+          editingMessageId,
+          originalMessage, // old values
+          { ...originalMessage, message: editingMessageText }, // new values
+          `Edited chat message: ${editingMessageText.substring(0, 50)}${editingMessageText.length > 50 ? '...' : ''}`,
+          user?.region,
+          user?.district
+        );
+      }
+
       console.log(`Attempting to update message ${editingMessageId} with text: ${editingMessageText}`);
       await chatService.updateMessage(editingMessageId, editingMessageText);
       console.log("Message updated successfully.");
@@ -337,6 +357,24 @@ export function ChatBox() {
     }
 
     try {
+      // Find the message to log deletion details
+      const messageToDelete = messages.find(msg => msg.id === messageId);
+      
+      if (messageToDelete) {
+        // Log the delete action before deleting
+        await LoggingService.getInstance().logDeleteAction(
+          user?.id || 'unknown',
+          user?.name || 'unknown',
+          user?.role || 'unknown',
+          'chat_message',
+          messageId,
+          messageToDelete, // deleted data
+          `Deleted chat message: ${messageToDelete.message.substring(0, 50)}${messageToDelete.message.length > 50 ? '...' : ''}`,
+          user?.region,
+          user?.district
+        );
+      }
+
       console.log(`Attempting to delete message with ID: ${messageId}`);
       // Use WebSocket service instead of API
       webSocketService.deleteChatMessage(messageId);

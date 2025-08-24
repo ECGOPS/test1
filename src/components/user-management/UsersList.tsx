@@ -71,7 +71,18 @@ export function UsersList() {
   const [districtFilter, setDistrictFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<User["status"] | "all">("all");
   
+  // Add roles state for dynamic role fetching
+  const [roles, setRoles] = useState<Array<{id: string, name: string, displayName: string, isActive: boolean}>>([]);
+  
   const getRoleBadgeColor = (role: User["role"]) => {
+    // First try to find the role in the dynamic roles array
+    const dynamicRole = roles.find(r => r.id === role);
+    if (dynamicRole) {
+      // Use a consistent color scheme for dynamic roles
+      return "bg-blue-100 text-blue-800 hover:bg-blue-100";
+    }
+    
+    // Fallback to hardcoded colors for backward compatibility
     switch (role) {
       case "district_engineer":
         return "bg-green-100 text-green-800 hover:bg-green-100";
@@ -95,6 +106,13 @@ export function UsersList() {
   };
   
   const getRoleLabel = (role: User["role"]) => {
+    // First try to find the role in the dynamic roles array
+    const dynamicRole = roles.find(r => r.id === role);
+    if (dynamicRole) {
+      return dynamicRole.displayName || dynamicRole.name;
+    }
+    
+    // Fallback to hardcoded labels for backward compatibility
     switch (role) {
       case "district_engineer":
         return "District Engineer";
@@ -115,7 +133,7 @@ export function UsersList() {
       case "project_engineer":
         return "Project Engineer";
       default:
-        return "Unknown Role";
+        return role || "Unknown Role";
     }
   };
 
@@ -304,20 +322,22 @@ export function UsersList() {
 
       console.log('Updating user with data:', updateData);
       
-      // Update user in Firestore via AuthContext function
-      await updateUser(selectedUser.id, updateData);
-      // Log action
-      await LoggingService.getInstance().logAction(
+      // Log the edit action with before/after values
+      await LoggingService.getInstance().logEditAction(
         currentUser.id,
         currentUser.name,
         currentUser.role,
-        "edit",
         "user",
         selectedUser.id,
+        selectedUser, // old values
+        { ...selectedUser, ...updateData }, // new values
         `Edited user: ${selectedUser.email}`,
         newRegion,
         newDistrict
       );
+
+      // Update user in Firestore via AuthContext function
+      await updateUser(selectedUser.id, updateData);
     
       resetForm();
       setIsEditDialogOpen(false);
@@ -332,20 +352,21 @@ export function UsersList() {
     if (!selectedUser || !isSystemAdmin) return;
     
     try {
-      // Delete user from Firestore via AuthContext function
-      await deleteUser(selectedUser.id);
-      // Log action
-      await LoggingService.getInstance().logAction(
+      // Log the delete action with the deleted user data
+      await LoggingService.getInstance().logDeleteAction(
         currentUser.id,
         currentUser.name,
         currentUser.role,
-        "delete",
         "user",
         selectedUser.id,
+        selectedUser, // deleted data
         `Deleted user: ${selectedUser.email}`,
         selectedUser.region,
         selectedUser.district
       );
+
+      // Delete user from Firestore via AuthContext function
+      await deleteUser(selectedUser.id);
       
     setSelectedUser(null);
     setIsDeleteDialogOpen(false);
@@ -371,6 +392,20 @@ export function UsersList() {
     }
     
     try {
+      // Log the status change action with before/after values
+      await LoggingService.getInstance().logEditAction(
+        currentUser.id,
+        currentUser.name,
+        currentUser.role,
+        "user",
+        user.id,
+        { ...user }, // old values
+        { ...user, disabled: !user.disabled }, // new values
+        `Changed user status: ${user.disabled ? 'enabled' : 'disabled'} ${user.email}`,
+        user.region,
+        user.district
+      );
+
       // Toggle user status in Firestore via AuthContext function
       await toggleUserStatus(user.id, !user.disabled);
     } catch (error) {
@@ -564,6 +599,26 @@ export function UsersList() {
     fetchUsersManually();
   }, []); // Only run once on mount
   
+  // Fetch roles when component mounts
+  useEffect(() => {
+    const fetchRoles = async () => {
+      try {
+        console.log("UsersList: Fetching roles data");
+        const response = await apiRequest('/api/roles');
+        if (response && Array.isArray(response)) {
+          const activeRoles = response.filter(role => role.isActive !== false);
+          setRoles(activeRoles);
+          console.log("UsersList: Roles loaded successfully", activeRoles.length);
+        }
+      } catch (error) {
+        console.error("UsersList: Error loading roles:", error);
+        toast.error("Failed to load roles");
+      }
+    };
+    
+    fetchRoles();
+  }, []); // Only run once on mount
+  
   // Monitor users array and update loading state
   useEffect(() => {
     if (users && users.length >= 0) {
@@ -723,15 +778,11 @@ export function UsersList() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Roles</SelectItem>
-                <SelectItem value="system_admin">System Admin</SelectItem>
-                <SelectItem value="global_engineer">Global Engineer</SelectItem>
-                <SelectItem value="regional_general_manager">Regional General Manager</SelectItem>
-                <SelectItem value="regional_engineer">Regional Engineer</SelectItem>
-                <SelectItem value="project_engineer">Project Engineer</SelectItem>
-                <SelectItem value="district_manager">District Manager</SelectItem>
-                <SelectItem value="district_engineer">District Engineer</SelectItem>
-                <SelectItem value="technician">Technician</SelectItem>
-                <SelectItem value="ict">ICT</SelectItem>
+                {roles.map(role => (
+                  <SelectItem key={role.id} value={role.id}>
+                    {role.displayName || role.name}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
@@ -1079,15 +1130,11 @@ export function UsersList() {
                     <SelectValue placeholder="Select role" />
                   </SelectTrigger>
                   <SelectContent>
-                    {isSystemAdmin && <SelectItem value="system_admin">System Administrator</SelectItem>}
-                    {!isICT && <SelectItem value="global_engineer">Global Engineer</SelectItem>}
-                    <SelectItem value="regional_general_manager">Regional General Manager</SelectItem>
-                    <SelectItem value="regional_engineer">Regional Engineer</SelectItem>
-                    <SelectItem value="project_engineer">Project Engineer</SelectItem>
-                    <SelectItem value="district_manager">District Manager</SelectItem>
-                    <SelectItem value="district_engineer">District Engineer</SelectItem>
-                    <SelectItem value="technician">Technician</SelectItem>
-                    <SelectItem value="ict">ICT</SelectItem>
+                    {roles.map(role => (
+                      <SelectItem key={role.id} value={role.id}>
+                        {role.displayName || role.name}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
@@ -1316,39 +1363,11 @@ export function UsersList() {
                   <SelectValue placeholder="Select role" />
                 </SelectTrigger>
                 <SelectContent>
-                  {isICT ? (
-                    currentUser?.district ? (
-                      <>
-                        <SelectItem value="technician">Technician</SelectItem>
-                        <SelectItem value="district_engineer">District Engineer</SelectItem>
-                        <SelectItem value="district_manager">District Manager</SelectItem>
-                        <SelectItem value="project_engineer">Project Engineer</SelectItem>
-                        <SelectItem value="ict">ICT</SelectItem>
-                      </>
-                    ) : currentUser?.region ? (
-                      <>
-                        <SelectItem value="regional_engineer">Regional Engineer</SelectItem>
-                        <SelectItem value="regional_general_manager">Regional General Manager</SelectItem>
-                        <SelectItem value="district_engineer">District Engineer</SelectItem>
-                        <SelectItem value="district_manager">District Manager</SelectItem>
-                        <SelectItem value="project_engineer">Project Engineer</SelectItem>
-                        <SelectItem value="technician">Technician</SelectItem>
-                        <SelectItem value="ict">ICT</SelectItem>
-                      </>
-                    ) : null
-                  ) : (
-                    <>
-                      <SelectItem value="system_admin">System Admin</SelectItem>
-                      <SelectItem value="global_engineer">Global Engineer</SelectItem>
-                      <SelectItem value="regional_general_manager">Regional General Manager</SelectItem>
-                      <SelectItem value="regional_engineer">Regional Engineer</SelectItem>
-                      <SelectItem value="project_engineer">Project Engineer</SelectItem>
-                      <SelectItem value="district_manager">District Manager</SelectItem>
-                      <SelectItem value="district_engineer">District Engineer</SelectItem>
-                      <SelectItem value="technician">Technician</SelectItem>
-                      <SelectItem value="ict">ICT</SelectItem>
-                    </>
-                  )}
+                  {roles.map(role => (
+                    <SelectItem key={role.id} value={role.id}>
+                      {role.displayName || role.name}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>

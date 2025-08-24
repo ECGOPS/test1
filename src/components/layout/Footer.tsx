@@ -26,7 +26,7 @@ export default function Footer() {
               </li>
               <li>
                 <Link to="/report-fault" className="text-muted-foreground hover:text-foreground">
-                  Report Fault
+                  Log Fault
                 </Link>
               </li>
             </ul>

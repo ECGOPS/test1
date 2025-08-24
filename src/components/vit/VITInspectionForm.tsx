@@ -168,6 +168,20 @@ export function VITInspectionForm({ inspection, onClose, onSuccess }: VITInspect
 
       if (inspection?.id) {
         // Update existing inspection
+        // Log the edit action before updating
+        await LoggingService.getInstance().logEditAction(
+          user?.id || 'unknown',
+          user?.name || 'unknown',
+          user?.role || 'unknown',
+          'vit_inspection',
+          inspection.id,
+          inspection, // old values
+          inspectionData, // new values
+          `Updated VIT inspection: ${inspection.inspectionDate || inspection.id}`,
+          inspection.region,
+          inspection.district
+        );
+
         await apiRequest(`/api/vitInspections/${inspection.id}`, {
           method: 'PUT',
           body: JSON.stringify(inspectionData),
@@ -186,6 +200,20 @@ export function VITInspectionForm({ inspection, onClose, onSuccess }: VITInspect
               method: 'POST',
               body: JSON.stringify(inspectionData),
             });
+            
+            // Log the create action
+            await LoggingService.getInstance().logAction(
+              user?.id || 'unknown',
+              user?.name || 'unknown',
+              user?.role || 'unknown',
+              'create',
+              'vit_inspection',
+              result.id || result._id || 'unknown',
+              `Created new VIT inspection`,
+              selectedAsset?.region,
+              selectedAsset?.district
+            );
+            
             toast({
               title: "Success",
               description: "Inspection created successfully",

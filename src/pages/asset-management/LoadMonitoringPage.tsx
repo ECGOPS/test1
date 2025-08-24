@@ -12,6 +12,7 @@ import { useNavigate } from "react-router-dom";
 import { useAzureADAuth } from "@/contexts/AzureADAuthContext";
 import { useLoadMonitoringOffline } from "@/contexts/LoadMonitoringOfflineContext";
 import { LoadMonitoringOfflineBadge } from "@/components/load-monitoring/LoadMonitoringOfflineBadge";
+import { LoggingService } from "@/services/LoggingService";
 import { LoadMonitoringOfflinePanel } from "@/components/load-monitoring/LoadMonitoringOfflinePanel";
 import { offlineStorageCompat } from "@/utils/offlineStorage";
 import {
@@ -593,6 +594,19 @@ export default function LoadMonitoringPage() {
 
     // Check if user has permission to delete
     if (user?.role === 'global_engineer' || user?.role === 'system_admin') {
+      // Log the delete action before deleting
+      await LoggingService.getInstance().logDeleteAction(
+        user?.id || 'unknown',
+        user?.name || 'unknown',
+        user?.role || 'unknown',
+        'load_monitoring',
+        id,
+        record, // deleted data
+        `Deleted load monitoring record: ${record.substationName || record.substationNumber || id}`,
+        record.region,
+        record.district
+      );
+
       await deleteLoadMonitoringRecord(id);
       toast.success("Load monitoring record deleted successfully");
       
@@ -605,6 +619,19 @@ export default function LoadMonitoringPage() {
     }
 
     if (user?.role === 'regional_engineer' && record.region === user.region) {
+        // Log the delete action before deleting
+        await LoggingService.getInstance().logDeleteAction(
+          user?.id || 'unknown',
+          user?.name || 'unknown',
+          user?.role || 'unknown',
+          'load_monitoring',
+          id,
+          record, // deleted data
+          `Deleted load monitoring record: ${record.substationName || record.substationNumber || id}`,
+          record.region,
+          record.district
+        );
+
         await deleteLoadMonitoringRecord(id);
         toast.success("Load monitoring record deleted successfully");
         
@@ -617,6 +644,19 @@ export default function LoadMonitoringPage() {
     }
 
     if ((user?.role === 'district_engineer' || user?.role === 'technician') && record.district === user.district) {
+        // Log the delete action before deleting
+        await LoggingService.getInstance().logDeleteAction(
+          user?.id || 'unknown',
+          user?.name || 'unknown',
+          user?.role || 'unknown',
+          'load_monitoring',
+          id,
+          record, // deleted data
+          `Deleted load monitoring record: ${record.substationName || record.substationNumber || id}`,
+          record.region,
+          record.district
+        );
+
         await deleteLoadMonitoringRecord(id);
         toast.success("Load monitoring record deleted successfully");
         

@@ -18,6 +18,7 @@ import {
   LogOut,
   Music,
   Database,
+  MapPin,
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { PermissionService } from "@/services/PermissionService";
@@ -106,7 +107,7 @@ export default function Sidebar({ onCollapseChange }: SidebarProps) {
           show: isAuthenticated,
         },
         {
-          title: "Report Fault",
+          title: "Log Fault",
           icon: AlertTriangle,
           href: "/report-fault",
           show: isAuthenticated,
@@ -167,6 +168,18 @@ export default function Sidebar({ onCollapseChange }: SidebarProps) {
           href: "/asset-management/overhead-line",
           show: showMenuItem("district_engineer"),
         },
+        {
+          title: "Equipment Failure Reporting",
+          icon: AlertTriangle,
+          href: "/asset-management/equipment-failure-reporting",
+          show: (
+            showMenuItem("technician") ||
+            showMenuItem("district_engineer") ||
+            showMenuItem("district_manager") ||
+            showMenuItem("regional_engineer") ||
+            showMenuItem("regional_general_manager")
+          ),
+        },
       ]
     },
     {
@@ -194,6 +207,18 @@ export default function Sidebar({ onCollapseChange }: SidebarProps) {
           title: "Permission Management",
           icon: Shield,
           href: "/system-admin/permissions",
+          show: user?.role === "system_admin",
+        },
+        {
+          title: "Role Management",
+          icon: Users,
+          href: "/system-admin/role-management",
+          show: user?.role === "system_admin",
+        },
+        {
+          title: "Region Access Demo",
+          icon: MapPin,
+          href: "/system-admin/region-based-access-demo",
           show: user?.role === "system_admin",
         },
         {

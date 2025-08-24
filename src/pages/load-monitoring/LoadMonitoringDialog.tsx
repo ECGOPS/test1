@@ -4,6 +4,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { useData } from "@/contexts/DataContext";
 import { LoadMonitoringData } from "@/lib/asset-types";
+import { LoggingService } from "@/services/LoggingService";
+import { useAzureADAuth } from "@/contexts/AzureADAuthContext";
 import {
   Dialog,
   DialogContent,
@@ -50,6 +52,7 @@ export function LoadMonitoringDialog({
   onSuccess,
 }: LoadMonitoringDialogProps) {
   const { regions, districts, saveLoadMonitoringRecord, updateLoadMonitoringRecord } = useData();
+  const { user } = useAzureADAuth();
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
@@ -63,9 +66,36 @@ export function LoadMonitoringDialog({
   const onSubmit = async (values: z.infer<typeof formSchema>) => {
     try {
       if (record) {
+        // Log the edit action before updating
+        await LoggingService.getInstance().logEditAction(
+          user?.id || 'unknown',
+          user?.name || 'unknown',
+          user?.role || 'unknown',
+          'load_monitoring',
+          record.id,
+          record, // old values
+          { ...record, ...values }, // new values
+          `Updated load monitoring record: ${record.substationName || record.substationNumber || record.id}`,
+          record.region,
+          record.district
+        );
+
         await updateLoadMonitoringRecord(record.id, values);
         toast.success("Record updated successfully");
       } else {
+        // Log the create action
+        await LoggingService.getInstance().logAction(
+          user?.id || 'unknown',
+          user?.name || 'unknown',
+          user?.role || 'unknown',
+          'create',
+          'load_monitoring',
+          'unknown', // ID will be assigned by backend
+          `Created new load monitoring record`,
+          user?.region,
+          user?.district
+        );
+
         await saveLoadMonitoringRecord(values);
         toast.success("Record added successfully");
       }

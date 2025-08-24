@@ -39,6 +39,7 @@ const VITInspectionDetailsPage = lazyLoadRoute(() => import("./pages/asset-manag
 const EditVITInspectionPage = lazyLoadRoute(() => import("./pages/asset-management/EditVITInspectionPage"), "Loading edit VIT inspection...");
 const VITInspectionFormPage = lazyLoadRoute(() => import("./pages/asset-management/VITInspectionFormPage"), "Loading VIT inspection form...");
 const OverheadLineInspectionPage = lazyLoadRoute(() => import("./pages/asset-management/OverheadLineInspectionPage"), "Loading overhead line inspection...");
+const EquipmentFailureReportingPage = lazyLoadRoute(() => import("./pages/asset-management/EquipmentFailureReportingPage"), "Loading equipment failure reporting...");
 const NotFound = lazyLoadRoute(() => import("./pages/NotFound"), "Loading page...");
 const UnauthorizedPage = lazyLoadRoute(() => import("./pages/UnauthorizedPage"), "Loading unauthorized page...");
 const CreateLoadMonitoringPage = lazyLoadRoute(() => import("./pages/asset-management/CreateLoadMonitoringPage"), "Loading create load monitoring...");
@@ -47,6 +48,8 @@ const LoadMonitoringDetailsPage = lazyLoadRoute(() => import("./pages/asset-mana
 const EditOP5FaultPage = lazyLoadRoute(() => import("@/pages/EditOP5FaultPage"), "Loading edit OP5 fault...");
 const EditControlOutagePage = lazyLoadRoute(() => import("@/pages/EditControlOutagePage"), "Loading edit control outage...");
 const PermissionManagementPage = lazyLoadRoute(() => import('./pages/system-admin/PermissionManagementPage'), "Loading permission management...");
+const RoleManagementPage = lazyLoadRoute(() => import('./pages/system-admin/RoleManagementPage'), "Loading role management...");
+const RegionBasedAccessDemo = lazyLoadRoute(() => import('./pages/system-admin/RegionBasedAccessDemo'), "Loading region-based access demo...");
 const SecurityMonitoringPage = lazyLoadRoute(() => import('./pages/system-admin/SecurityMonitoringPage'), "Loading security monitoring...");
 const SecurityTestPage = lazyLoadRoute(() => import('./pages/system-admin/SecurityTestPage'), "Loading security test...");
 const DistrictPopulationPage = lazyLoadRoute(() => import('./pages/DistrictPopulationPage'), "Loading district population...");
@@ -247,6 +250,12 @@ function App() {
                         </ProtectedRoute>
                       } />
 
+                      <Route path="/asset-management/equipment-failure-reporting" element={
+                        <ProtectedRoute requiredFeature="equipment_failure_reporting">
+                          <EquipmentFailureReportingPage />
+                        </ProtectedRoute>
+                      } />
+
                       {/* System Admin Routes */}
                       {/* Redirect old URL pattern to new one for backward compatibility */}
                       <Route path="/system-admin/permissions" element={
@@ -264,6 +273,12 @@ function App() {
                         </ProtectedRoute>
                       } />
 
+                      <Route path="/system-admin/role-management" element={
+                        <ProtectedRoute requiredFeature="role_management">
+                          <RoleManagementPage />
+                        </ProtectedRoute>
+                      } />
+
                       <Route path="/system-admin/security-monitoring" element={
                         <ProtectedRoute requiredFeature="security_monitoring">
                           <SecurityMonitoringPage />
@@ -273,6 +288,12 @@ function App() {
                       <Route path="/system-admin/security-test" element={
                         <ProtectedRoute requiredFeature="security_monitoring">
                           <SecurityTestPage />
+                        </ProtectedRoute>
+                      } />
+
+                      <Route path="/system-admin/region-based-access-demo" element={
+                        <ProtectedRoute requiredFeature="region_based_access_demo">
+                          <RegionBasedAccessDemo />
                         </ProtectedRoute>
                       } />
 
