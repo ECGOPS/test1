@@ -1,7 +1,7 @@
 import { useAzureADAuth } from "@/contexts/AzureADAuthContext";
 import { Button } from "@/components/ui/button";
 import { Link, useNavigate, useLocation, NavLink } from "react-router-dom";
-import { Menu, User, LogOut, FileText, History, Music, Database } from "lucide-react";
+import { Menu, User, LogOut, FileText, History, Music, Database, Shield } from "lucide-react";
 import { OfflineBadgeCompact } from "@/components/common/OfflineBadge";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
@@ -306,6 +306,22 @@ export function Navbar() {
                           }
                         >
                           Permission Management
+                        </NavLink>
+                        <NavLink 
+                          to="/system-admin/role-management" 
+                          className={({ isActive }) =>
+                            cn(
+                              "px-3 py-2 rounded-md transition-colors",
+                              isActive 
+                                ? "bg-primary/10 text-primary font-medium" 
+                                : "text-foreground hover:text-primary hover:bg-primary/5"
+                            )
+                          }
+                        >
+                          <div className="flex items-center gap-2">
+                            <Shield className="h-4 w-4" />
+                            <span>Role Management</span>
+                          </div>
                         </NavLink>
                         <NavLink 
                           to="/system-admin/security" 

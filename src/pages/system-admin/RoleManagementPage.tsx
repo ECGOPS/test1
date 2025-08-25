@@ -44,10 +44,11 @@ import {
 } from '@/components/ui/alert-dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { toast } from '@/components/ui/sonner';
-import { Loader2, Plus, Edit, Trash2, Shield, Users, Settings, Save, X, Check, AlertCircle } from 'lucide-react';
+import { Loader2, Plus, Edit, Trash2, Shield, Users, Settings, Save, X, Check, History, BarChart3, LayoutDashboard, Music, Database } from 'lucide-react';
 import { DynamicRoleService, DynamicRole, DynamicFeature } from '@/services/DynamicRoleService';
 import { PermissionService } from '@/services/PermissionService';
 import { useData } from '@/contexts/DataContext';
+import { Link } from 'react-router-dom';
 
 export default function RoleManagementPage() {
   const { user } = useAzureADAuth();
@@ -364,24 +365,24 @@ export default function RoleManagementPage() {
   
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50">
-      <div className="container mx-auto p-6 space-y-8">
+      <div className="container mx-auto p-3 sm:p-6 space-y-4 sm:space-y-8">
         {/* Header */}
-        <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
-          <div className="flex items-center justify-between">
+        <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-6">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
             <div className="flex items-center space-x-4">
               <div className="p-3 bg-blue-100 rounded-xl">
-                <Shield className="h-8 w-8 text-blue-600" />
+                <Shield className="h-6 w-6 sm:h-8 sm:w-8 text-blue-600" />
               </div>
               <div>
-                <h1 className="text-3xl font-bold text-slate-900">Role & Feature Management</h1>
-                <p className="text-slate-600 mt-1">Dynamically manage user roles and system features</p>
+                <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">Role & Feature Management</h1>
+                <p className="text-slate-600 mt-1 text-sm sm:text-base">Dynamically manage user roles and system features</p>
               </div>
             </div>
-            <div className="flex space-x-3">
+            <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 w-full lg:w-auto">
               <Button
                 onClick={() => openRoleDialog()}
                 disabled={!canManageRoles}
-                className="flex items-center space-x-2"
+                className="flex items-center space-x-2 w-full sm:w-auto"
               >
                 <Plus className="h-4 w-4" />
                 <span>New Role</span>
@@ -390,7 +391,7 @@ export default function RoleManagementPage() {
                 onClick={() => openFeatureDialog()}
                 disabled={!canManageFeatures}
                 variant="outline"
-                className="flex items-center space-x-2"
+                className="flex items-center space-x-2 w-full sm:w-auto"
               >
                 <Plus className="h-4 w-4" />
                 <span>New Feature</span>
@@ -402,29 +403,166 @@ export default function RoleManagementPage() {
                   window.location.reload();
                 }}
                 variant="outline"
-                className="flex items-center space-x-2 ml-2"
+                className="flex items-center space-x-2 w-full sm:w-auto"
               >
                 <span>🔄 Force Refresh</span>
               </Button>
             </div>
           </div>
         </div>
+
+        {/* Navigation Links */}
+        <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-6">
+          <h2 className="text-lg sm:text-xl font-semibold text-slate-900 mb-4 flex items-center gap-2">
+            <Settings className="h-5 w-5 text-blue-600" />
+            Quick Navigation
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <Button
+              variant="outline"
+              asChild
+              className="h-auto p-4 justify-start text-left"
+            >
+              <Link to="/system-admin/permissions" className="flex flex-col items-start gap-2">
+                <div className="flex items-center gap-2">
+                  <Shield className="h-5 w-5 text-blue-600" />
+                  <span className="font-medium">Permission Management</span>
+                </div>
+                <span className="text-sm text-muted-foreground">Manage feature access permissions</span>
+              </Link>
+            </Button>
+
+            <Button
+              variant="outline"
+              asChild
+              className="h-auto p-4 justify-start text-left"
+            >
+              <Link to="/user-management" className="flex flex-col items-start gap-2">
+                <div className="flex items-center gap-2">
+                  <Users className="h-5 w-5 text-green-600" />
+                  <span className="font-medium">User Management</span>
+                </div>
+                <span className="text-sm text-muted-foreground">Manage system users and assignments</span>
+              </Link>
+            </Button>
+
+            <Button
+              variant="outline"
+              asChild
+              className="h-auto p-4 justify-start text-left"
+            >
+              <Link to="/system-admin/security" className="flex flex-col items-start gap-2">
+                <div className="flex items-center gap-2">
+                  <Shield className="h-5 w-5 text-red-600" />
+                  <span className="font-medium">Security Monitoring</span>
+                </div>
+                <span className="text-sm text-muted-foreground">Monitor system security status</span>
+              </Link>
+            </Button>
+
+            <Button
+              variant="outline"
+              asChild
+              className="h-auto p-4 justify-start text-left"
+            >
+              <Link to="/user-logs" className="flex flex-col items-start gap-2">
+                <div className="flex items-center gap-2">
+                  <History className="h-5 w-5 text-purple-600" />
+                  <span className="font-medium">User Activity Logs</span>
+                </div>
+                <span className="text-sm text-muted-foreground">View user activity and audit trails</span>
+              </Link>
+            </Button>
+
+            <Button
+              variant="outline"
+              asChild
+              className="h-auto p-4 justify-start text-left"
+            >
+              <Link to="/district-population" className="flex flex-col items-start gap-2">
+                <div className="flex items-center gap-2">
+                  <Users className="h-5 w-5 text-orange-600" />
+                  <span className="font-medium">District Population</span>
+                </div>
+                <span className="text-sm text-muted-foreground">Manage district user assignments</span>
+              </Link>
+            </Button>
+
+            <Button
+              variant="outline"
+              asChild
+              className="h-auto p-4 justify-start text-left"
+            >
+              <Link to="/analytics" className="flex flex-col items-start gap-2">
+                <div className="flex items-center gap-2">
+                  <BarChart3 className="h-5 w-5 text-indigo-600" />
+                  <span className="font-medium">Analytics Dashboard</span>
+                </div>
+                <span className="text-sm text-muted-foreground">View system analytics and reports</span>
+              </Link>
+            </Button>
+
+            <Button
+              variant="outline"
+              asChild
+              className="h-auto p-4 justify-start text-left"
+            >
+              <Link to="/dashboard" className="flex flex-col items-start gap-2">
+                <div className="flex items-center gap-2">
+                  <LayoutDashboard className="h-5 w-5 text-teal-600" />
+                  <span className="font-medium">Main Dashboard</span>
+                </div>
+                <span className="text-sm text-muted-foreground">Return to main system dashboard</span>
+              </Link>
+            </Button>
+
+            <Button
+              variant="outline"
+              asChild
+              className="h-auto p-4 justify-start text-left"
+            >
+              <Link to="/admin/music" className="flex flex-col items-start gap-2">
+                <div className="flex items-center gap-2">
+                  <Music className="h-5 w-5 text-pink-600" />
+                  <span className="font-medium">Music Management</span>
+                </div>
+                <span className="text-sm text-muted-foreground">Manage background music settings</span>
+              </Link>
+            </Button>
+
+            <Button
+              variant="outline"
+              asChild
+              className="h-auto p-4 justify-start text-left"
+            >
+              <Link to="/test/feeder-offline" className="flex flex-col items-start gap-2">
+                <div className="flex items-center gap-2">
+                  <Database className="h-5 w-5 text-gray-600" />
+                  <span className="font-medium">Feeder Offline Test</span>
+                </div>
+                <span className="text-sm text-muted-foreground">Test feeder offline functionality</span>
+              </Link>
+            </Button>
+          </div>
+        </div>
         
         {/* Main Content */}
-        <Tabs defaultValue="roles" className="space-y-6">
+        <Tabs defaultValue="roles" className="space-y-4 sm:space-y-6">
           <TabsList className="grid w-full grid-cols-2">
-            <TabsTrigger value="roles" className="flex items-center space-x-2">
-              <Users className="h-4 w-4" />
-              <span>Roles ({roles.length})</span>
+            <TabsTrigger value="roles" className="flex items-center space-x-2 text-xs sm:text-sm">
+              <Users className="h-3 w-3 sm:h-4 sm:w-4" />
+              <span className="hidden sm:inline">Roles ({roles.length})</span>
+              <span className="sm:hidden">Roles</span>
             </TabsTrigger>
-            <TabsTrigger value="features" className="flex items-center space-x-2">
-              <Settings className="h-4 w-4" />
-              <span>Features ({features.length})</span>
+            <TabsTrigger value="features" className="flex items-center space-x-2 text-xs sm:text-sm">
+              <Settings className="h-3 w-3 sm:h-4 sm:w-4" />
+              <span className="hidden sm:inline">Features ({features.length})</span>
+              <span className="sm:hidden">Features</span>
             </TabsTrigger>
           </TabsList>
           
           {/* Roles Tab */}
-          <TabsContent value="roles" className="space-y-6">
+          <TabsContent value="roles" className="space-y-4 sm:space-y-6">
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center space-x-2">
@@ -438,115 +576,219 @@ export default function RoleManagementPage() {
                     <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
                   </div>
                 ) : (
-                  <ScrollArea className="h-[600px]">
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>Role Name</TableHead>
-                          <TableHead>Display Name</TableHead>
-                          <TableHead>Priority</TableHead>
-                          <TableHead>Access Level</TableHead>
-                          <TableHead>Permissions</TableHead>
-                          <TableHead>Status</TableHead>
-                          <TableHead>Actions</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {roles.filter(role => role && role.id && role.name).map((role) => (
-                          <TableRow key={role.id}>
-                            <TableCell className="font-mono text-sm">{role.name}</TableCell>
-                            <TableCell className="font-medium">{role.displayName || 'N/A'}</TableCell>
-                            <TableCell>
-                              <Badge variant="outline">{role.priority || 'N/A'}</Badge>
-                            </TableCell>
-                            <TableCell>
-                              <div className="space-y-1">
-                                <Badge variant="outline" className="capitalize">
-                                  {role.accessLevel || 'global'}
-                                </Badge>
-                                {role.accessLevel === 'regional' && role.allowedRegions && role.allowedRegions.length > 0 && (
-                                  <div className="text-xs text-gray-600">
-                                    Regions: {role.allowedRegions.length}
+                  <>
+                    {/* Desktop Table View */}
+                    <div className="hidden lg:block">
+                      <ScrollArea className="h-[600px]">
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>Role Name</TableHead>
+                              <TableHead>Display Name</TableHead>
+                              <TableHead>Priority</TableHead>
+                              <TableHead>Access Level</TableHead>
+                              <TableHead>Permissions</TableHead>
+                              <TableHead>Status</TableHead>
+                              <TableHead>Actions</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {roles.filter(role => role && role.id && role.name).map((role) => (
+                              <TableRow key={role.id}>
+                                <TableCell className="font-mono text-sm">{role.name}</TableCell>
+                                <TableCell className="font-medium">{role.displayName || 'N/A'}</TableCell>
+                                <TableCell>
+                                  <Badge variant="outline">{role.priority || 'N/A'}</Badge>
+                                </TableCell>
+                                <TableCell>
+                                  <div className="space-y-1">
+                                    <Badge variant="outline" className="capitalize">
+                                      {role.accessLevel || 'global'}
+                                    </Badge>
+                                    {role.accessLevel === 'regional' && role.allowedRegions && role.allowedRegions.length > 0 && (
+                                      <div className="text-xs text-gray-600">
+                                        Regions: {role.allowedRegions.length}
+                                      </div>
+                                    )}
+                                    {role.accessLevel === 'district' && role.allowedDistricts && role.allowedDistricts.length > 0 && (
+                                      <div className="text-xs text-gray-600">
+                                        Districts: {role.allowedDistricts.length}
+                                      </div>
+                                    )}
                                   </div>
-                                )}
-                                {role.accessLevel === 'district' && role.allowedDistricts && role.allowedDistricts.length > 0 && (
-                                  <div className="text-xs text-gray-600">
-                                    Districts: {role.allowedDistricts.length}
+                                </TableCell>
+                                <TableCell>
+                                  <div className="flex flex-wrap gap-1">
+                                    {(role.permissions || role.assignedFeatures || []).slice(0, 3).map((perm) => (
+                                      <Badge key={perm} variant="secondary" className="text-xs">
+                                        {perm}
+                                      </Badge>
+                                    ))}
+                                    {(role.permissions || role.assignedFeatures || []).length > 3 && (
+                                      <Badge variant="outline" className="text-xs">
+                                        +{(role.permissions || role.assignedFeatures || []).length - 3} more
+                                      </Badge>
+                                    )}
                                   </div>
-                                )}
-                              </div>
-                            </TableCell>
-                            <TableCell>
-                              <div className="flex flex-wrap gap-1">
-                                {(role.permissions || role.assignedFeatures || []).slice(0, 3).map((perm) => (
-                                  <Badge key={perm} variant="secondary" className="text-xs">
-                                    {perm}
+                                </TableCell>
+                                <TableCell>
+                                  <Badge variant={role.isActive ? "default" : "secondary"}>
+                                    {role.isActive ? "Active" : "Inactive"}
                                   </Badge>
-                                ))}
-                                {(role.permissions || role.assignedFeatures || []).length > 3 && (
-                                  <Badge variant="outline" className="text-xs">
-                                    +{(role.permissions || role.assignedFeatures || []).length - 3} more
-                                  </Badge>
-                                )}
-                              </div>
-                            </TableCell>
-                            <TableCell>
-                              <Badge variant={role.isActive ? "default" : "secondary"}>
-                                {role.isActive ? "Active" : "Inactive"}
-                              </Badge>
-                            </TableCell>
-                            <TableCell>
-                              <div className="flex space-x-2">
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() => openRoleDialog(role)}
-                                  disabled={!canManageRoles}
-                                >
-                                  <Edit className="h-3 w-3" />
-                                </Button>
-                                <AlertDialog>
-                                  <AlertDialogTrigger asChild>
+                                </TableCell>
+                                <TableCell>
+                                  <div className="flex space-x-2">
                                     <Button
                                       size="sm"
-                                      variant="destructive"
-                                      disabled={!canManageRoles || role.name === 'system_admin'}
+                                      variant="outline"
+                                      onClick={() => openRoleDialog(role)}
+                                      disabled={!canManageRoles}
                                     >
-                                      <Trash2 className="h-3 w-3" />
+                                      <Edit className="h-3 w-3" />
                                     </Button>
-                                  </AlertDialogTrigger>
-                                  <AlertDialogContent>
-                                    <AlertDialogHeader>
-                                      <AlertDialogTitle>Delete Role</AlertDialogTitle>
-                                      <AlertDialogDescription>
-                                        Are you sure you want to delete the role "{role.displayName || 'Unknown'}"? This action cannot be undone.
-                                      </AlertDialogDescription>
-                                    </AlertDialogHeader>
-                                    <AlertDialogFooter>
-                                      <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                      <AlertDialogAction
-                                        onClick={() => handleDeleteRole(role.id)}
-                                        className="bg-red-600 hover:bg-red-700"
-                                      >
-                                        Delete
-                                      </AlertDialogAction>
-                                    </AlertDialogFooter>
-                                  </AlertDialogContent>
-                                </AlertDialog>
+                                    <AlertDialog>
+                                      <AlertDialogTrigger asChild>
+                                        <Button
+                                          size="sm"
+                                          variant="destructive"
+                                          disabled={!canManageRoles || role.name === 'system_admin'}
+                                        >
+                                          <Trash2 className="h-3 w-3" />
+                                        </Button>
+                                      </AlertDialogTrigger>
+                                      <AlertDialogContent>
+                                        <AlertDialogHeader>
+                                          <AlertDialogTitle>Delete Role</AlertDialogTitle>
+                                          <AlertDialogDescription>
+                                            Are you sure you want to delete the role "{role.displayName || 'Unknown'}"? This action cannot be undone.
+                                          </AlertDialogDescription>
+                                        </AlertDialogHeader>
+                                        <AlertDialogFooter>
+                                          <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                          <AlertDialogAction
+                                            onClick={() => handleDeleteRole(role.id)}
+                                            className="bg-red-600 hover:bg-red-700"
+                                          >
+                                            Delete
+                                          </AlertDialogAction>
+                                        </AlertDialogFooter>
+                                      </AlertDialogContent>
+                                    </AlertDialog>
+                                  </div>
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </ScrollArea>
+                    </div>
+
+                    {/* Mobile Card View */}
+                    <div className="lg:hidden space-y-3">
+                      {roles.filter(role => role && role.id && role.name).map((role) => (
+                        <div key={role.id} className="border rounded-lg p-4 space-y-3">
+                          <div className="flex items-start justify-between">
+                            <div className="space-y-1">
+                              <h3 className="font-mono text-sm font-medium">{role.name}</h3>
+                              <p className="font-medium text-sm">{role.displayName || 'N/A'}</p>
+                            </div>
+                            <div className="flex items-center space-x-2">
+                              <Badge variant={role.isActive ? "default" : "secondary"} className="text-xs">
+                                {role.isActive ? "Active" : "Inactive"}
+                              </Badge>
+                              <Badge variant="outline" className="text-xs">{role.priority || 'N/A'}</Badge>
+                            </div>
+                          </div>
+                          
+                          <div className="space-y-2">
+                            <div className="flex items-center space-x-2">
+                              <span className="text-xs text-gray-600">Access:</span>
+                              <Badge variant="outline" className="capitalize text-xs">
+                                {role.accessLevel || 'global'}
+                              </Badge>
+                            </div>
+                            
+                            {role.accessLevel === 'regional' && role.allowedRegions && role.allowedRegions.length > 0 && (
+                              <div className="text-xs text-gray-600">
+                                Regions: {role.allowedRegions.length}
                               </div>
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </ScrollArea>
+                            )}
+                            {role.accessLevel === 'district' && role.allowedDistricts && role.allowedDistricts.length > 0 && (
+                              <div className="text-xs text-gray-600">
+                                Districts: {role.allowedDistricts.length}
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="space-y-2">
+                            <span className="text-xs text-gray-600">Permissions:</span>
+                            <div className="flex flex-wrap gap-1">
+                              {(role.permissions || role.assignedFeatures || []).slice(0, 3).map((perm) => (
+                                <Badge key={perm} variant="secondary" className="text-xs">
+                                  {perm}
+                                </Badge>
+                              ))}
+                              {(role.permissions || role.assignedFeatures || []).length > 3 && (
+                                <Badge variant="outline" className="text-xs">
+                                  +{(role.permissions || role.assignedFeatures || []).length - 3} more
+                                </Badge>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex space-x-2 pt-2">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => openRoleDialog(role)}
+                              disabled={!canManageRoles}
+                              className="flex-1"
+                            >
+                              <Edit className="h-3 w-3 mr-1" />
+                              Edit
+                            </Button>
+                            <AlertDialog>
+                              <AlertDialogTrigger asChild>
+                                <Button
+                                  size="sm"
+                                  variant="destructive"
+                                  disabled={!canManageRoles || role.name === 'system_admin'}
+                                  className="flex-1"
+                                >
+                                  <Trash2 className="h-3 w-3 mr-1" />
+                                  Delete
+                                </Button>
+                              </AlertDialogTrigger>
+                              <AlertDialogContent>
+                                <AlertDialogHeader>
+                                  <AlertDialogTitle>Delete Role</AlertDialogTitle>
+                                  <AlertDialogDescription>
+                                    Are you sure you want to delete the role "{role.displayName || 'Unknown'}"? This action cannot be undone.
+                                  </AlertDialogDescription>
+                                </AlertDialogHeader>
+                                <AlertDialogFooter>
+                                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                  <AlertDialogAction
+                                    onClick={() => handleDeleteRole(role.id)}
+                                    className="bg-red-600 hover:bg-red-700"
+                                  >
+                                    Delete
+                                  </AlertDialogAction>
+                                </AlertDialogFooter>
+                              </AlertDialogContent>
+                            </AlertDialog>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </>
                 )}
               </CardContent>
             </Card>
           </TabsContent>
           
           {/* Features Tab */}
-          <TabsContent value="features" className="space-y-6">
+          <TabsContent value="features" className="space-y-4 sm:space-y-6">
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center space-x-2">
@@ -560,90 +802,174 @@ export default function RoleManagementPage() {
                     <Loader2 className="h-8 w-8 animate-spin text-green-600" />
                   </div>
                 ) : (
-                  <ScrollArea className="h-[600px]">
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>Feature Name</TableHead>
-                          <TableHead>Display Name</TableHead>
-                          <TableHead>Category</TableHead>
-                          <TableHead>Permissions</TableHead>
-                          <TableHead>Status</TableHead>
-                          <TableHead>Actions</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {features.filter(feature => feature && feature.id && feature.name).map((feature) => (
-                          <TableRow key={feature.id}>
-                            <TableCell className="font-mono text-sm">{feature.name}</TableCell>
-                            <TableCell className="font-medium">{feature.displayName || 'N/A'}</TableCell>
-                            <TableCell>
-                              <Badge variant="outline">{feature.category || 'N/A'}</Badge>
-                            </TableCell>
-                            <TableCell>
-                              <div className="flex flex-wrap gap-1">
-                                {(feature.permissions || []).slice(0, 3).map((perm) => (
-                                  <Badge key={perm} variant="secondary" className="text-xs">
-                                    {perm}
+                  <>
+                    {/* Desktop Table View */}
+                    <div className="hidden lg:block">
+                      <ScrollArea className="h-[600px]">
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>Feature Name</TableHead>
+                              <TableHead>Display Name</TableHead>
+                              <TableHead>Category</TableHead>
+                              <TableHead>Permissions</TableHead>
+                              <TableHead>Status</TableHead>
+                              <TableHead>Actions</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {features.filter(feature => feature && feature.id && feature.name).map((feature) => (
+                              <TableRow key={feature.id}>
+                                <TableCell className="font-mono text-sm">{feature.name}</TableCell>
+                                <TableCell className="font-medium">{feature.displayName || 'N/A'}</TableCell>
+                                <TableCell>
+                                  <Badge variant="outline">{feature.category || 'N/A'}</Badge>
+                                </TableCell>
+                                <TableCell>
+                                  <div className="flex flex-wrap gap-1">
+                                    {(feature.permissions || []).slice(0, 3).map((perm) => (
+                                      <Badge key={perm} variant="secondary" className="text-xs">
+                                        {perm}
+                                      </Badge>
+                                    ))}
+                                    {(feature.permissions || []).length > 3 && (
+                                      <Badge variant="outline" className="text-xs">
+                                        +{(feature.permissions || []).length - 3} more
+                                      </Badge>
+                                    )}
+                                  </div>
+                                </TableCell>
+                                <TableCell>
+                                  <Badge variant={feature.isActive ? "default" : "secondary"}>
+                                    {feature.isActive ? "Active" : "Inactive"}
                                   </Badge>
-                                ))}
-                                {(feature.permissions || []).length > 3 && (
-                                  <Badge variant="outline" className="text-xs">
-                                    +{(feature.permissions || []).length - 3} more
-                                  </Badge>
-                                )}
-                              </div>
-                            </TableCell>
-                            <TableCell>
-                              <Badge variant={feature.isActive ? "default" : "secondary"}>
-                                {feature.isActive ? "Active" : "Inactive"}
-                              </Badge>
-                            </TableCell>
-                            <TableCell>
-                              <div className="flex space-x-2">
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() => openFeatureDialog(feature)}
-                                  disabled={!canManageFeatures}
-                                >
-                                  <Edit className="h-3 w-3" />
-                                </Button>
-                                <AlertDialog>
-                                  <AlertDialogTrigger asChild>
+                                </TableCell>
+                                <TableCell>
+                                  <div className="flex space-x-2">
                                     <Button
                                       size="sm"
-                                      variant="destructive"
+                                      variant="outline"
+                                      onClick={() => openFeatureDialog(feature)}
                                       disabled={!canManageFeatures}
                                     >
-                                      <Trash2 className="h-3 w-3" />
+                                      <Edit className="h-3 w-3" />
                                     </Button>
-                                  </AlertDialogTrigger>
-                                  <AlertDialogContent>
-                                    <AlertDialogHeader>
-                                      <AlertDialogTitle>Delete Feature</AlertDialogTitle>
-                                      <AlertDialogDescription>
-                                        Are you sure you want to delete the feature "{feature.displayName || 'Unknown'}"? This action cannot be undone.
-                                      </AlertDialogDescription>
-                                    </AlertDialogHeader>
-                                    <AlertDialogFooter>
-                                      <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                      <AlertDialogAction
-                                        onClick={() => handleDeleteFeature(feature.id)}
-                                        className="bg-red-600 hover:bg-red-700"
-                                      >
-                                        Delete
-                                      </AlertDialogAction>
-                                    </AlertDialogFooter>
-                                  </AlertDialogContent>
-                                </AlertDialog>
-                              </div>
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </ScrollArea>
+                                    <AlertDialog>
+                                      <AlertDialogTrigger asChild>
+                                        <Button
+                                          size="sm"
+                                          variant="destructive"
+                                          disabled={!canManageFeatures}
+                                        >
+                                          <Trash2 className="h-3 w-3" />
+                                        </Button>
+                                      </AlertDialogTrigger>
+                                      <AlertDialogContent>
+                                        <AlertDialogHeader>
+                                          <AlertDialogTitle>Delete Feature</AlertDialogTitle>
+                                          <AlertDialogDescription>
+                                            Are you sure you want to delete the feature "{feature.displayName || 'Unknown'}"? This action cannot be undone.
+                                          </AlertDialogDescription>
+                                        </AlertDialogHeader>
+                                        <AlertDialogFooter>
+                                          <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                          <AlertDialogAction
+                                            onClick={() => handleDeleteFeature(feature.id)}
+                                            className="bg-red-600 hover:bg-red-700"
+                                          >
+                                            Delete
+                                          </AlertDialogAction>
+                                        </AlertDialogFooter>
+                                      </AlertDialogContent>
+                                    </AlertDialog>
+                                  </div>
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </ScrollArea>
+                    </div>
+
+                    {/* Mobile Card View */}
+                    <div className="lg:hidden space-y-3">
+                      {features.filter(feature => feature && feature.id && feature.name).map((feature) => (
+                        <div key={feature.id} className="border rounded-lg p-4 space-y-3">
+                          <div className="flex items-start justify-between">
+                            <div className="space-y-1">
+                              <h3 className="font-mono text-sm font-medium">{feature.name}</h3>
+                              <p className="font-medium text-sm">{feature.displayName || 'N/A'}</p>
+                            </div>
+                            <div className="flex items-center space-x-2">
+                              <Badge variant={feature.isActive ? "default" : "secondary"} className="text-xs">
+                                {feature.isActive ? "Active" : "Inactive"}
+                              </Badge>
+                              <Badge variant="outline" className="text-xs">{feature.category || 'N/A'}</Badge>
+                            </div>
+                          </div>
+
+                          <div className="space-y-2">
+                            <span className="text-xs text-gray-600">Permissions:</span>
+                            <div className="flex flex-wrap gap-1">
+                              {(feature.permissions || []).slice(0, 3).map((perm) => (
+                                <Badge key={perm} variant="secondary" className="text-xs">
+                                  {perm}
+                                </Badge>
+                              ))}
+                              {(feature.permissions || []).length > 3 && (
+                                <Badge variant="outline" className="text-xs">
+                                  +{(feature.permissions || []).length - 3} more
+                                </Badge>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex space-x-2 pt-2">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => openFeatureDialog(feature)}
+                              disabled={!canManageFeatures}
+                              className="flex-1"
+                            >
+                              <Edit className="h-3 w-3 mr-1" />
+                              Edit
+                            </Button>
+                            <AlertDialog>
+                              <AlertDialogTrigger asChild>
+                                <Button
+                                  size="sm"
+                                  variant="destructive"
+                                  disabled={!canManageFeatures}
+                                  className="flex-1"
+                                >
+                                  <Trash2 className="h-3 w-3 mr-1" />
+                                  Delete
+                                </Button>
+                              </AlertDialogTrigger>
+                              <AlertDialogContent>
+                                <AlertDialogHeader>
+                                  <AlertDialogTitle>Delete Feature</AlertDialogTitle>
+                                  <AlertDialogDescription>
+                                    Are you sure you want to delete the feature "{feature.displayName || 'Unknown'}"? This action cannot be undone.
+                                  </AlertDialogDescription>
+                                </AlertDialogHeader>
+                                <AlertDialogFooter>
+                                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                  <AlertDialogAction
+                                    onClick={() => handleDeleteFeature(feature.id)}
+                                    className="bg-red-600 hover:bg-red-700"
+                                  >
+                                    Delete
+                                  </AlertDialogAction>
+                                </AlertDialogFooter>
+                              </AlertDialogContent>
+                            </AlertDialog>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </>
                 )}
               </CardContent>
             </Card>
@@ -652,18 +978,18 @@ export default function RoleManagementPage() {
         
         {/* Role Dialog */}
         <Dialog open={isRoleDialogOpen} onOpenChange={setIsRoleDialogOpen}>
-          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogContent className="w-[95vw] max-w-[95vw] sm:max-w-2xl max-h-[90vh] overflow-y-auto">
             <DialogHeader>
-              <DialogTitle>
+              <DialogTitle className="text-lg sm:text-xl">
                 {editingRole ? 'Edit Role' : 'Create New Role'}
               </DialogTitle>
-              <DialogDescription>
+              <DialogDescription className="text-sm">
                 {editingRole ? 'Modify the role details and permissions' : 'Create a new role with specific permissions'}
               </DialogDescription>
             </DialogHeader>
             
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="roleName">Role Name *</Label>
                   <Input
@@ -733,7 +1059,40 @@ export default function RoleManagementPage() {
                 {roleForm.accessLevel === 'regional' && (
                   <div className="space-y-2">
                     <Label>Allowed Regions *</Label>
-                    <div className="grid grid-cols-2 gap-2 max-h-32 overflow-y-auto border rounded-md p-3">
+                    <div className="flex flex-col sm:flex-row gap-2 mb-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          const allRegionIds = regions?.map(r => r.id) || [];
+                          setRoleForm(prev => ({
+                            ...prev,
+                            allowedRegions: allRegionIds
+                          }));
+                        }}
+                        className="text-xs"
+                      >
+                        <Check className="h-3 w-3 mr-1" />
+                        Check All
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setRoleForm(prev => ({
+                            ...prev,
+                            allowedRegions: []
+                          }));
+                        }}
+                        className="text-xs"
+                      >
+                        <X className="h-3 w-3 mr-1" />
+                        Uncheck All
+                      </Button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-32 overflow-y-auto border rounded-md p-3">
                       {regions?.map((region) => (
                         <div key={region.id} className="flex items-center space-x-2">
                           <input
@@ -767,7 +1126,40 @@ export default function RoleManagementPage() {
                 {roleForm.accessLevel === 'district' && (
                   <div className="space-y-2">
                     <Label>Allowed Districts *</Label>
-                    <div className="grid grid-cols-2 gap-2 max-h-32 overflow-y-auto border rounded-md p-3">
+                    <div className="flex flex-col sm:flex-row gap-2 mb-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          const allDistrictIds = districts?.map(d => d.id) || [];
+                          setRoleForm(prev => ({
+                            ...prev,
+                            allowedDistricts: allDistrictIds
+                          }));
+                        }}
+                        className="text-xs"
+                      >
+                        <Check className="h-3 w-3 mr-1" />
+                        Check All
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setRoleForm(prev => ({
+                            ...prev,
+                            allowedDistricts: []
+                          }));
+                        }}
+                        className="text-xs"
+                      >
+                        <X className="h-3 w-3 mr-1" />
+                        Uncheck All
+                      </Button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-32 overflow-y-auto border rounded-md p-3">
                       {districts?.map((district) => (
                         <div key={district.id} className="flex items-center space-x-2">
                           <input
@@ -801,7 +1193,42 @@ export default function RoleManagementPage() {
               
               <div className="space-y-2">
                 <Label>Permissions</Label>
-                <div className="grid grid-cols-2 gap-2 max-h-40 overflow-y-auto border rounded-md p-3">
+                <div className="flex flex-col sm:flex-row gap-2 mb-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      const allFeatureNames = features
+                        .filter(f => f.isActive)
+                        .map(f => f.name);
+                      setRoleForm(prev => ({
+                        ...prev,
+                        permissions: allFeatureNames
+                      }));
+                    }}
+                    className="text-xs"
+                  >
+                    <Check className="h-3 w-3 mr-1" />
+                    Check All
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setRoleForm(prev => ({
+                        ...prev,
+                        permissions: []
+                      }));
+                    }}
+                    className="text-xs"
+                  >
+                    <X className="h-3 w-3 mr-1" />
+                    Uncheck All
+                  </Button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-40 overflow-y-auto border rounded-md p-3">
                   {features
                     .filter(f => f.isActive)
                     .map((feature) => (
@@ -833,13 +1260,14 @@ export default function RoleManagementPage() {
               </div>
             </div>
             
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setIsRoleDialogOpen(false)}>
+            <DialogFooter className="flex flex-col sm:flex-row gap-2">
+              <Button variant="outline" onClick={() => setIsRoleDialogOpen(false)} className="w-full sm:w-auto">
                 Cancel
               </Button>
               <Button
                 onClick={editingRole ? handleUpdateRole : handleCreateRole}
                 disabled={isCreating || isUpdating || !roleForm.name || !roleForm.displayName}
+                className="w-full sm:w-auto"
               >
                 {isCreating || isUpdating ? (
                   <Loader2 className="h-4 w-4 animate-spin mr-2" />
@@ -854,18 +1282,18 @@ export default function RoleManagementPage() {
         
         {/* Feature Dialog */}
         <Dialog open={isFeatureDialogOpen} onOpenChange={setIsFeatureDialogOpen}>
-          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogContent className="w-[95vw] max-w-[95vw] sm:max-w-2xl max-h-[90vh] overflow-y-auto">
             <DialogHeader>
-              <DialogTitle>
+              <DialogTitle className="text-lg sm:text-xl">
                 {editingFeature ? 'Edit Feature' : 'Create New Feature'}
               </DialogTitle>
-              <DialogDescription>
+              <DialogDescription className="text-sm">
                 {editingFeature ? 'Modify the feature details' : 'Create a new system feature'}
               </DialogDescription>
             </DialogHeader>
             
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="featureName">Feature Name *</Label>
                   <Input
@@ -920,7 +1348,7 @@ export default function RoleManagementPage() {
               
               <div className="space-y-2">
                 <Label>Available Permissions</Label>
-                <div className="grid grid-cols-2 gap-2 max-h-40 overflow-y-auto border rounded-md p-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-40 overflow-y-auto border rounded-md p-3">
                   {['create', 'read', 'update', 'delete', 'export', 'import'].map((perm) => (
                     <div key={perm} className="flex items-center space-x-2">
                       <input
@@ -950,13 +1378,14 @@ export default function RoleManagementPage() {
               </div>
             </div>
             
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setIsFeatureDialogOpen(false)}>
+            <DialogFooter className="flex flex-col sm:flex-row gap-2">
+              <Button variant="outline" onClick={() => setIsFeatureDialogOpen(false)} className="w-full sm:w-auto">
                 Cancel
               </Button>
               <Button
                 onClick={editingFeature ? handleUpdateFeature : handleCreateFeature}
                 disabled={isCreating || isUpdating || !featureForm.name || !featureForm.displayName || !featureForm.category}
+                className="w-full sm:w-auto"
               >
                 {isCreating || isUpdating ? (
                   <Loader2 className="h-4 w-4 animate-spin mr-2" />
