@@ -294,7 +294,7 @@ router.put('/:id', requireRole(['district_engineer', 'district_manager', 'region
 });
 
 // DELETE equipment failure report
-router.delete('/:id', requireRole(['regional_engineer', 'project_engineer', 'regional_general_manager', 'global_engineer', 'system_admin']), async (req, res) => {
+router.delete('/:id', requireRole(['district_engineer', 'regional_engineer', 'project_engineer', 'regional_general_manager', 'global_engineer', 'system_admin']), async (req, res) => {
   try {
     const { id } = req.params;
     console.log('[EquipmentFailureReports] Delete request:', { id, user: req.user });
@@ -308,7 +308,11 @@ router.delete('/:id', requireRole(['regional_engineer', 'project_engineer', 'reg
 
     // Check if user has access to delete this report
     if (req.user && req.user.role !== "system_admin" && req.user.role !== "global_engineer") {
-      if (req.user.role === "regional_engineer" || req.user.role === "regional_general_manager" || req.user.role === "project_engineer") {
+      if (req.user.role === "district_engineer" || req.user.role === "district_manager") {
+        if (req.user.district && existingReport.district !== req.user.district) {
+          return res.status(403).json({ error: 'Access denied to delete this report' });
+        }
+      } else if (req.user.role === "regional_engineer" || req.user.role === "regional_general_manager" || req.user.role === "project_engineer") {
         if (req.user.region && existingReport.region !== req.user.region) {
           return res.status(403).json({ error: 'Access denied to delete this report' });
         }
