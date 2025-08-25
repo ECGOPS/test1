@@ -7,6 +7,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Camera, Upload, X, MapPin } from "lucide-react";
+import Webcam from "react-webcam";
 
 import { toast } from '@/components/ui/sonner';
 import { apiRequest } from '@/lib/api';
@@ -14,6 +15,13 @@ import { PhotoService } from '@/services/PhotoService';
 import { LoggingService } from '@/services/LoggingService';
 import { processImageWithMetadata, captureImageWithMetadata } from '@/utils/imageUtils';
 import { format } from 'date-fns';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 interface EquipmentFailureReport {
   id?: string;
@@ -94,17 +102,23 @@ export function EquipmentFailureReportForm({
 
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-
-  // Photo capture state
+  // Photo capture state - using react-webcam like substation inspection
   const [isCapturing, setIsCapturing] = useState(false);
-  const [isVideoReady, setIsVideoReady] = useState(false);
-  const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
   const [capturedImages, setCapturedImages] = useState<string[]>([]);
   const [gpsAccuracy, setGpsAccuracy] = useState<number | undefined>(undefined);
   const [isGettingLocation, setIsGettingLocation] = useState(false);
   const [isUploadingPhotos, setIsUploadingPhotos] = useState(false);
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const streamRef = useRef<MediaStream | null>(null);
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const [isMobile, setIsMobile] = useState(false);
+  const webcamRef = useRef<Webcam>(null);
+
+  // Check if device is mobile
+  useEffect(() => {
+    const checkMobile = () => {
+      setIsMobile(/iPhone|iPad|iPod|Android/i.test(navigator.userAgent));
+    };
+    checkMobile();
+  }, []);
 
   // Equipment types
   const equipmentTypes = [
@@ -121,97 +135,121 @@ export function EquipmentFailureReportForm({
     'Other'
   ];
 
-  // Photo capture functions - using exact same approach as overheadline
+  // Add video constraints - enhanced for high quality
+  const videoConstraints = {
+    width: { ideal: 1920, min: 1280 },
+    height: { ideal: 1080, min: 720 },
+    facingMode: isMobile ? "environment" : "user",
+    aspectRatio: { ideal: 16/9 },
+    frameRate: { ideal: 30, min: 15 }
+  };
+
+  // Handle camera error
+  const handleCameraError = (error: string | DOMException) => {
+    console.error('Camera error:', error);
+    const errorMessage = error.toString();
+    setCameraError(errorMessage);
+    toast.error("Failed to access camera. Please check your camera permissions.");
+    
+    // Additional debugging
+    if (error instanceof DOMException) {
+      console.error('DOM Exception details:', {
+        name: error.name,
+        message: error.message,
+        code: (error as any).code
+      });
+    }
+  };
+
+  // Photo capture functions - using react-webcam like substation inspection
   const startCamera = async () => {
     try {
       console.log('Starting camera...');
-      const constraints = {
-        video: {
-          facingMode: 'environment',
-          width: { ideal: 1280 },
-          height: { ideal: 720 }
-        }
-      };
-      
-      console.log('Requesting camera with constraints:', constraints);
-      const stream = await navigator.mediaDevices.getUserMedia(constraints);
-      console.log('Camera stream obtained:', stream);
-      
-      streamRef.current = stream;
-      setCameraStream(stream);
       setIsCapturing(true);
+      setCameraError(null);
+      console.log('Camera state set to capturing:', true);
     } catch (err) {
-      console.error('Error accessing camera:', err);
-      toast.error('Failed to access camera. Please check your camera permissions.');
+      console.error('Error starting camera:', err);
+      toast.error('Failed to start camera. Please check your camera permissions.');
     }
   };
 
   const stopCamera = () => {
     console.log('Stopping camera...');
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach(track => {
-        console.log('Stopping track:', track.kind);
-        track.stop();
-      });
-      streamRef.current = null;
-    }
-    setCameraStream(null);
-    setIsVideoReady(false);
     setIsCapturing(false);
-    console.log('Camera stopped');
+    setCameraError(null);
+    console.log('Camera state set to capturing:', false);
   };
 
   const captureImage = async () => {
-    if (videoRef.current) {
+    console.log('Attempting to capture high-quality image...');
+    console.log('Webcam ref:', webcamRef.current);
+    
+    if (webcamRef.current) {
       try {
-        // Capture the image immediately
-        const baseImage = captureImageWithMetadata(
-          videoRef.current,
-          formData.ghanaPostGPS || 'No GPS',
-          gpsAccuracy
-        );
+        console.log('Capturing high-quality image from webcam...');
         
-        // Add the image to captured images
-        setCapturedImages(prev => [...prev, baseImage]);
+        // Capture with high quality settings
+        const imageSrc = webcamRef.current.getScreenshot();
         
-        stopCamera();
-        toast.success('Photo captured successfully!');
-
-        // Get fresh GPS location in the background and update the image
-        if (navigator.geolocation) {
-          navigator.geolocation.getCurrentPosition(
-            (position) => {
-              const { latitude, longitude, accuracy } = position.coords;
-              setGpsAccuracy(accuracy);
-              
-              // Update the last captured image with fresh GPS
-              processImageWithMetadata(
-                baseImage,
-                `${latitude}, ${longitude}`,
-                accuracy
-              ).then(updatedImage => {
-                setCapturedImages(prev => 
-                  prev.map((img, index) => 
-                    index === prev.length - 1 ? updatedImage : img
-                  )
-                );
-              });
-            },
-            (error) => {
-              console.error('Error getting GPS for image:', error);
-            },
-            {
-              enableHighAccuracy: true,
-              timeout: 10000,
-              maximumAge: 0
-            }
+        if (imageSrc) {
+          console.log('High-quality image captured successfully');
+          
+          // Process image with current GPS
+          const processedImage = await processImageWithMetadata(
+            imageSrc,
+            formData.ghanaPostGPS || 'No GPS',
+            gpsAccuracy
           );
+          
+          // Add the image to captured images
+          setCapturedImages(prev => [...prev, processedImage]);
+          
+          stopCamera();
+          toast.success('High-quality photo captured successfully!');
+
+          // Get fresh GPS location in the background and update the image
+          if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(
+              (position) => {
+                const { latitude, longitude, accuracy } = position.coords;
+                setGpsAccuracy(accuracy);
+                
+                // Update the last captured image with fresh GPS
+                processImageWithMetadata(
+                  processedImage,
+                  `${latitude}, ${longitude}`,
+                  accuracy
+                ).then(updatedImage => {
+                  setCapturedImages(prev => 
+                    prev.map((img, index) => 
+                      index === prev.length - 1 ? updatedImage : img
+                    )
+                  );
+                });
+              },
+              (error) => {
+                console.error('Error getting GPS for image:', error);
+              },
+              {
+                enableHighAccuracy: true,
+                timeout: 10000,
+                maximumAge: 0
+              }
+            );
+          }
+        } else {
+          console.error('Failed to capture image from webcam');
+          toast.error('Failed to capture image');
         }
         
       } catch (error) {
         console.error('Error capturing image:', error);
         toast.error('Failed to capture image');
       }
+    } else {
+      console.error('Webcam reference is null');
+      toast.error('Camera not ready');
     }
   };
 
@@ -248,43 +286,83 @@ export function EquipmentFailureReportForm({
   };
 
   const renderCameraView = useMemo(() => {
+    console.log('Rendering camera view, isCapturing:', isCapturing);
+    
     if (!isCapturing) return null;
 
     return (
-      <div className="relative border-2 border-gray-300 rounded-lg p-2">
-        <video
-          ref={videoRef}
-          autoPlay
-          playsInline
-          muted
-          className="w-full max-w-md rounded-lg bg-black"
-          style={{ 
-            transform: 'scaleX(-1)',
-            minHeight: '300px',
-            objectFit: 'cover'
-          }}
-        />
-        {isVideoReady && (
-          <div className="absolute bottom-4 left-1/2 transform -translate-x-1/2 flex gap-2">
-            <Button
-              type="button"
-              onClick={captureImage}
-              className="bg-white text-black hover:bg-gray-100"
-            >
-              Capture
-            </Button>
-            <Button
-              type="button"
-              onClick={stopCamera}
-              variant="destructive"
-            >
-              Cancel
-            </Button>
+      <Dialog open={isCapturing} onOpenChange={(open) => {
+        console.log('Dialog open state changed:', open);
+        if (!open) {
+          setCameraError(null);
+        }
+        setIsCapturing(open);
+      }}>
+        <DialogContent className="sm:max-w-[600px]">
+          <DialogHeader>
+            <DialogTitle>Take Equipment Photo</DialogTitle>
+            <DialogDescription>
+              Take a photo of the equipment failure. Make sure the area is clearly visible and well-lit.
+            </DialogDescription>
+            <div className="flex items-center gap-2 mt-2">
+              <Badge variant="secondary" className="bg-green-100 text-green-800">
+                📸 High Quality
+              </Badge>
+              <Badge variant="outline" className="text-xs">
+                Resolution: 1920x1080
+              </Badge>
+            </div>
+            {cameraError && (
+              <p className="text-sm text-red-500 mt-2">
+                Error: {cameraError}
+              </p>
+            )}
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="relative aspect-video bg-black">
+              <Webcam
+                audio={false}
+                ref={webcamRef}
+                screenshotFormat="image/jpeg"
+                screenshotQuality={0.95}
+                videoConstraints={videoConstraints}
+                onUserMediaError={handleCameraError}
+                onUserMedia={(stream) => {
+                  console.log('✅ High-quality camera initialized successfully');
+                  setCameraError(null);
+                }}
+                className="w-full h-full rounded-md object-cover"
+                mirrored={!isMobile}
+                imageSmoothing={false}
+                forceScreenshotSourceSize={true}
+              />
+            </div>
+            <div className="flex justify-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsCapturing(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                onClick={captureImage}
+                disabled={!!cameraError}
+                className="bg-blue-600 hover:bg-blue-700 text-white"
+              >
+                📸 Capture High-Quality Photo
+              </Button>
+            </div>
+            <div className="text-center text-sm text-muted-foreground space-y-1">
+              <p>💡 Tip: Hold steady and ensure good lighting for crystal-clear photos</p>
+              <p>📱 For best PDF quality: Keep camera steady, use natural light, and avoid shadows</p>
+            </div>
           </div>
-        )}
-      </div>
+        </DialogContent>
+      </Dialog>
     );
-  }, [isCapturing, isVideoReady]);
+  }, [isCapturing, isMobile, videoConstraints, cameraError]);
 
   // Severity levels
   const severityLevels = [
@@ -342,25 +420,15 @@ export function EquipmentFailureReportForm({
 
   // Set video ready when camera stream changes - using exact same approach as overheadline
   useEffect(() => {
-    if (cameraStream && videoRef.current) {
-      videoRef.current.srcObject = cameraStream;
-      videoRef.current.onloadedmetadata = () => {
-        setIsVideoReady(true);
-      };
-    }
-  }, [cameraStream]);
+    // This useEffect is no longer needed as Webcam handles its own state
+  }, []);
 
   // Cleanup camera when component unmounts
   useEffect(() => {
     return () => {
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach(track => track.stop());
-      }
-      if (cameraStream) {
-        cameraStream.getTracks().forEach(track => track.stop());
-      }
+      // No explicit cleanup needed for Webcam as it manages its own tracks
     };
-  }, [cameraStream]);
+  }, []);
 
   const handleInputChange = (field: keyof EquipmentFailureReport, value: string) => {
     setFormData(prev => ({
@@ -920,6 +988,11 @@ export function EquipmentFailureReportForm({
               </span>
             )}
           </CardDescription>
+          <div className="mt-2">
+            <Badge variant="outline" className="bg-blue-50 text-blue-700 text-xs">
+              📸 High-quality camera for crystal-clear PDF reports
+            </Badge>
+          </div>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex flex-col sm:flex-row gap-4">
@@ -956,6 +1029,7 @@ export function EquipmentFailureReportForm({
 
           </div>
 
+          {/* Camera Dialog - Render outside form to avoid nesting issues */}
           {renderCameraView}
 
           {capturedImages.length > 0 ? (

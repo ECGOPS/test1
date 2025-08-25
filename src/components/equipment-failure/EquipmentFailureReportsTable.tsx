@@ -215,20 +215,11 @@ export function EquipmentFailureReportsTable({
          for (let i = 0; i < photosToProcess.length; i++) {
            const imageUrl = photosToProcess[i];
            try {
-             // Create a canvas to handle the image
-             const canvas = document.createElement('canvas');
-             const ctx = canvas.getContext('2d');
+             // Use direct image loading like overheadline inspection for better quality
+             const img = new window.Image();
+             img.src = PhotoService.getInstance().convertToProxyUrl(imageUrl);
              
-             if (!ctx) {
-               console.warn('Canvas context not available, skipping image');
-               continue;
-             }
-             
-             // Create image element
-             const img = new Image();
-             img.crossOrigin = 'anonymous';
-             
-             // Wait for image to load with timeout
+             // Wait for image to load
              await new Promise((resolve, reject) => {
                const timeout = setTimeout(() => {
                  reject(new Error('Image loading timeout'));
@@ -242,13 +233,12 @@ export function EquipmentFailureReportsTable({
                  clearTimeout(timeout);
                  reject(new Error('Image failed to load'));
                };
-               img.src = PhotoService.getInstance().convertToProxyUrl(imageUrl);
              });
              
-             // Set canvas dimensions
-             const maxWidth = 160;
-             const maxHeight = 120;
+             // Calculate dimensions while preserving aspect ratio
              const aspect = img.width / img.height;
+             const maxWidth = 180; // Increased from 160 for better quality
+             const maxHeight = 120; // Increased from 120 for better quality
              
              let width = maxWidth;
              let height = width / aspect;
@@ -258,21 +248,14 @@ export function EquipmentFailureReportsTable({
                width = height * aspect;
              }
              
-             canvas.width = width;
-             canvas.height = height;
-             
-             // Draw image on canvas
-             ctx.drawImage(img, 0, 0, width, height);
-             
              // Check if we need a new page
-             if (y + height > 250) {
+             if (y + height > 280) {
                doc.addPage();
                y = 20;
              }
              
-             // Convert canvas to data URL and add to PDF
-             const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
-             doc.addImage(dataUrl, 'JPEG', 14, y, width, height);
+             // Add image directly to PDF without canvas processing (like overheadline)
+             doc.addImage(img, 'JPEG', 14, y, width, height);
              
              y += height + 15;
              
@@ -285,15 +268,15 @@ export function EquipmentFailureReportsTable({
              console.error(`Error processing photo ${i + 1}:`, error);
              
              // Add a placeholder for failed photos
-             if (y + 40 > 250) {
+             if (y + 40 > 280) {
                doc.addPage();
                y = 20;
              }
              
              doc.setFillColor(240, 240, 240);
-             doc.rect(14, y, 160, 40, 'F');
+             doc.rect(14, y, 180, 40, 'F');
              doc.setDrawColor(200, 200, 200);
-             doc.rect(14, y, 160, 40, 'S');
+             doc.rect(14, y, 180, 40, 'S');
              
              doc.setTextColor(100, 100, 100);
              doc.setFontSize(8);
