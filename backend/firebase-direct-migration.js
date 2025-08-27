@@ -396,7 +396,7 @@ async function deleteCosmosDataExceptProtected() {
   console.log('🗑️  Deleting data from Cosmos DB collections (except protected containers)...');
   
   // Protected containers that should NOT be deleted
-  const protectedContainers = ['regions', 'districts', 'staffIds', 'users', 'chat_messages', 'broadcastMessages', 'vitAssets'];
+  const protectedContainers = ['regions', 'districts', 'staffIds', 'users', 'chat_messages', 'broadcastMessages', 'vitAssets', 'userLogs', 'securityEvents'];
   
   for (const [containerName, containerId] of Object.entries(containers)) {
     // Skip protected containers

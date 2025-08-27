@@ -106,38 +106,22 @@ export default function Sidebar({ onCollapseChange }: SidebarProps) {
           href: "/dashboard",
           show: isAuthenticated,
         },
+      ]
+    },
+    {
+      group: "Fault Management",
+      items: [
         {
           title: "Log Fault",
           icon: AlertTriangle,
           href: "/report-fault",
           show: isAuthenticated,
         },
-      ]
-    },
-    {
-      group: "Analytics",
-      items: [
         {
-          title: "Fault Analytics",
-          icon: BarChart3,
-          href: "/analytics",
-          show: (
-            showMenuItem("district_engineer") ||
-            showMenuItem("district_manager") ||
-            showMenuItem("regional_engineer") ||
-            showMenuItem("regional_general_manager")
-          ),
-        },
-        {
-          title: "Control System Analytics",
-          icon: BarChart3,
-          href: "/control-system-analytics",
-          show: (
-            showMenuItem("district_engineer") ||
-            showMenuItem("district_manager") ||
-            showMenuItem("regional_engineer") ||
-            showMenuItem("regional_general_manager")
-          ),
+          title: "Substation Status",
+          icon: Building2,
+          href: "/fault-management/substation-status",
+          show: isAuthenticated,
         },
       ]
     },
@@ -183,6 +167,33 @@ export default function Sidebar({ onCollapseChange }: SidebarProps) {
       ]
     },
     {
+      group: "Analytics",
+      items: [
+        {
+          title: "Fault Analytics",
+          icon: BarChart3,
+          href: "/analytics",
+          show: (
+            showMenuItem("district_engineer") ||
+            showMenuItem("district_manager") ||
+            showMenuItem("regional_engineer") ||
+            showMenuItem("regional_general_manager")
+          ),
+        },
+        {
+          title: "Control System Analytics",
+          icon: BarChart3,
+          href: "/control-system-analytics",
+          show: (
+            showMenuItem("district_engineer") ||
+            showMenuItem("district_manager") ||
+            showMenuItem("regional_engineer") ||
+            showMenuItem("regional_general_manager")
+          ),
+        },
+      ]
+    },
+    {
       group: "Administration",
       items: [
         {
@@ -215,12 +226,12 @@ export default function Sidebar({ onCollapseChange }: SidebarProps) {
           href: "/system-admin/role-management",
           show: user?.role === "system_admin",
         },
-        {
-          title: "Region Access Demo",
-          icon: MapPin,
-          href: "/system-admin/region-based-access-demo",
-          show: user?.role === "system_admin",
-        },
+        // {
+        //   title: "Region Access Demo",
+        //   icon: MapPin,
+        //   href: "/system-admin/region-based-access-demo",
+        //   show: user?.role === "system_admin",
+        // },
         {
           title: "Security Monitoring",
           icon: Shield,

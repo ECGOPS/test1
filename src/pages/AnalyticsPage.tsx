@@ -154,6 +154,84 @@ export default function AnalyticsPage() {
   
   // Add new state for days filter
   const [selectedDays, setSelectedDays] = useState<number>(7);
+  
+  // Role-based access control initialization
+  useEffect(() => {
+    if (!user) return;
+
+    console.log("[AnalyticsPage] Initializing with user:", {
+      role: user.role,
+      region: user.region,
+      district: user.district
+    });
+
+    // For district engineers, district managers and technicians
+    if ((user.role === "district_engineer" || user.role === "district_manager" || user.role === "technician") && user.district) {
+      const userDistrict = districts.find(d => d.name === user.district);
+      console.log("[AnalyticsPage] Found user district:", userDistrict);
+      
+      if (userDistrict) {
+        setFilterDistrict(userDistrict.id);
+        setFilterRegion(userDistrict.regionId);
+        setSelectedDistrict(userDistrict.id);
+        setSelectedRegion(userDistrict.regionId);
+        console.log("[AnalyticsPage] Set district and region filters:", {
+          districtId: userDistrict.id,
+          regionId: userDistrict.regionId
+        });
+        return;
+      }
+    }
+    
+    // For regional engineers, project engineers, and regional general managers
+    if ((user.role === "regional_engineer" || user.role === "project_engineer" || user.role === "regional_general_manager") && user.region) {
+      const userRegion = regions.find(r => r.name === user.region);
+      console.log("[AnalyticsPage] Found user region:", userRegion);
+      
+      if (userRegion) {
+        setFilterRegion(userRegion.id);
+        setSelectedRegion(userRegion.id);
+        console.log("[AnalyticsPage] Set region filter:", userRegion.id);
+      }
+    }
+  }, [user, regions, districts]);
+
+  // Filter regions and districts based on user role
+  const filteredRegions = regions.filter(region => {
+    // Global engineers and system admins can see all regions
+    if (user?.role === "global_engineer" || user?.role === "system_admin") return true;
+    
+    // Regional engineers, project engineers, and regional general managers can only see their assigned region
+    if (user?.role === "regional_engineer" || user?.role === "project_engineer" || user?.role === "regional_general_manager") 
+      return region.name === user.region;
+    
+    // District engineers, district managers and technicians can only see their assigned region
+    if (user?.role === "district_engineer" || user?.role === "district_manager" || user?.role === "technician") {
+      const userDistrict = districts.find(d => d.name === user.district);
+      return userDistrict ? region.id === userDistrict.regionId : false;
+    }
+    
+    return false;
+  });
+
+  const filteredDistricts = districts.filter(district => {
+    if (!selectedRegion) return false;
+    
+    // Global engineers and system admins can see all districts in the selected region
+    if (user?.role === "global_engineer" || user?.role === "system_admin") 
+      return district.regionId === selectedRegion;
+    
+    // Regional engineers, project engineers, and regional general managers can see all districts in their region
+    if (user?.role === "regional_engineer" || user?.role === "project_engineer" || user?.role === "regional_general_manager") 
+      return district.regionId === selectedRegion;
+    
+    // District engineers, district managers and technicians can only see their assigned district
+    if (user?.role === "district_engineer" || user?.role === "district_manager" || user?.role === "technician") 
+      return district.name === user.district;
+    
+    return false;
+  });
+
   const [visibleColumns, setVisibleColumns] = useState({
     region: true,
     district: true,
@@ -631,8 +709,26 @@ export default function AnalyticsPage() {
 
       // Build query parameters for OP5 faults
       const op5Params = new URLSearchParams();
+      
+      // Apply role-based filtering
+      if (user?.role === 'regional_engineer' || user?.role === 'regional_general_manager') {
+        // Force region filter for regional users
+        const userRegion = regions.find(r => r.name === user.region);
+        if (userRegion) {
+          op5Params.append('regionId', userRegion.id);
+        }
+      } else if (user?.role === 'district_engineer' || user?.role === 'district_manager' || user?.role === 'technician') {
+        // Force district filter for district users
+        const userDistrict = districts.find(d => d.name === user.district);
+        if (userDistrict) {
+          op5Params.append('regionId', userDistrict.regionId);
+          op5Params.append('districtId', userDistrict.id);
+        }
+      } else {
+        // For global engineers and system admins, use selected filters
       if (filterRegion && filterRegion !== "all") op5Params.append('regionId', filterRegion);
       if (filterDistrict && filterDistrict !== "all") op5Params.append('districtId', filterDistrict);
+      }
       if (filterStatus) op5Params.append('status', filterStatus);
       if (filterFaultType && filterFaultType !== "all") op5Params.append('faultType', filterFaultType);
       if (filterSpecificFaultType && filterSpecificFaultType !== "all") op5Params.append('specificFaultType', filterSpecificFaultType);
@@ -698,8 +794,35 @@ export default function AnalyticsPage() {
       
       // Build query parameters for control outages
       const controlParams = new URLSearchParams();
+      
+      // Apply role-based filtering (same logic as OP5 faults)
+      if (user?.role === 'regional_engineer' || user?.role === 'regional_general_manager') {
+        // Force region filter for regional users
+        const userRegion = regions.find(r => r.name === user.region);
+        if (userRegion) {
+          controlParams.append('regionId', userRegion.id);
+        }
+      } else if (user?.role === 'district_engineer' || user?.role === 'district_manager' || user?.role === 'technician') {
+        // Force district filter for district users
+        const userDistrict = districts.find(d => d.name === user.district);
+        if (userDistrict) {
+          controlParams.append('regionId', userDistrict.regionId);
+          controlParams.append('districtId', userDistrict.id);
+        }
+      } else {
+        // For global engineers and system admins, use selected filters
       if (filterRegion && filterRegion !== "all") controlParams.append('regionId', filterRegion);
       if (filterDistrict && filterDistrict !== "all") controlParams.append('districtId', filterDistrict);
+      }
+      
+      console.log('[loadPageData] Role-based filtering applied:', {
+        userRole: user?.role,
+        userRegion: user?.region,
+        userDistrict: user?.district,
+        op5Params: op5Params.toString(),
+        controlParams: controlParams.toString()
+      });
+      
       if (filterStatus) controlParams.append('status', filterStatus);
       if (filterFaultType && filterFaultType !== "all") controlParams.append('faultType', filterFaultType);
       if (filterSpecificFaultType && filterSpecificFaultType !== "all") controlParams.append('specificFaultType', filterSpecificFaultType);
@@ -865,10 +988,39 @@ export default function AnalyticsPage() {
     });
 
     // Get filtered faults for analytics - handle "all" case properly
-    const result = getFilteredFaults(
-      selectedRegion === "all" ? undefined : filterRegion,
-      selectedDistrict === "all" ? undefined : filterDistrict
-    );
+    // Apply role-based filtering before calling getFilteredFaults
+    let effectiveRegionId = selectedRegion === "all" ? undefined : filterRegion;
+    let effectiveDistrictId = selectedDistrict === "all" ? undefined : filterDistrict;
+    
+    // For district engineers, district managers and technicians, force their assigned district
+    if ((user?.role === "district_engineer" || user?.role === "district_manager" || user?.role === "technician") && user.district) {
+      const userDistrict = districts.find(d => d.name === user.district);
+      if (userDistrict) {
+        effectiveRegionId = userDistrict.regionId;
+        effectiveDistrictId = userDistrict.id;
+      }
+    }
+    
+    // For regional engineers, project engineers, and regional general managers, force their assigned region
+    if ((user?.role === "regional_engineer" || user?.role === "project_engineer" || user?.role === "regional_general_manager") && user.region) {
+      const userRegion = regions.find(r => r.name === user.region);
+      if (userRegion) {
+        effectiveRegionId = userRegion.id;
+        // Don't force district - let them select from their region
+      }
+    }
+    
+    const result = getFilteredFaults(effectiveRegionId, effectiveDistrictId);
+    
+    console.log('[AnalyticsPage] Role-based filtering applied:', {
+      userRole: user?.role,
+      userRegion: user?.region,
+      userDistrict: user?.district,
+      effectiveRegionId,
+      effectiveDistrictId,
+      resultOp5Count: result?.op5Faults?.length || 0,
+      resultControlCount: result?.controlOutages?.length || 0
+    });
     
     // Ensure we have valid arrays to prevent "not iterable" errors
     const op5Faults = Array.isArray(result?.op5Faults) ? result.op5Faults : [];
@@ -2187,12 +2339,36 @@ export default function AnalyticsPage() {
           params.append('regionId', user.region);
         }
 
-        // Apply district filter (use districtId)
+        // Apply role-based filtering for load monitoring
+        if (user?.role === 'regional_engineer' || user?.role === 'regional_general_manager') {
+          // Force region filter for regional users
+          const userRegion = regions.find(r => r.name === user.region);
+          if (userRegion) {
+            params.append('regionId', userRegion.id);
+          }
+        } else if (user?.role === 'district_engineer' || user?.role === 'district_manager' || user?.role === 'technician') {
+          // Force district filter for district users
+          const userDistrict = districts.find(d => d.name === user.district);
+          if (userDistrict) {
+            params.append('regionId', userDistrict.regionId);
+            params.append('districtId', userDistrict.id);
+          }
+        } else {
+          // For global engineers and system admins, use selected filters
+          if (selectedRegion && selectedRegion !== "all") {
+            params.append('regionId', selectedRegion);
+          }
         if (selectedDistrict && selectedDistrict !== "all") {
           params.append('districtId', selectedDistrict);
-        } else if (user.role === 'district_engineer' || user.role === 'technician') {
-          params.append('districtId', user.district);
-        }
+          }
+                }
+        
+        console.log('[AnalyticsPage] Load monitoring role-based filtering:', {
+          userRole: user?.role,
+          userRegion: user?.region,
+          userDistrict: user?.district,
+          params: params.toString()
+        });
 
                 const response = await apiRequest(`/api/loadMonitoring?${params.toString()}`);
         let records: LoadMonitoringData[] = response || [];
@@ -2394,18 +2570,11 @@ export default function AnalyticsPage() {
                   <SelectValue placeholder="Select Region" />
                 </SelectTrigger>
                 <SelectContent>
-                  {(user?.role === 'regional_engineer' || user?.role === 'project_engineer' || user?.role === 'regional_general_manager')
-                    ? regions.filter(r => r.name === user.region).map(region => (
+                  {filteredRegions.map(region => (
                         <SelectItem key={region.id} value={region.id}>
                           {region.name}
                         </SelectItem>
-                      ))
-                    : [<SelectItem value="all" key="all">All Regions</SelectItem>,
-                       ...regions.map(region => (
-                         <SelectItem key={region.id} value={region.id}>
-                           {region.name}
-                         </SelectItem>
-                       ))]}
+                  ))}
                 </SelectContent>
               </Select>
             </div>
@@ -2421,10 +2590,13 @@ export default function AnalyticsPage() {
                   <SelectValue placeholder="Select District" />
                 </SelectTrigger>
                 <SelectContent>
+                  {/* Only show "All Districts" for users who can see multiple districts */}
+                  {(user?.role === "global_engineer" || user?.role === "system_admin" || 
+                    user?.role === "regional_engineer" || user?.role === "project_engineer" || 
+                    user?.role === "regional_general_manager") && (
                   <SelectItem value="all">All Districts</SelectItem>
-                  {districts
-                    .filter((d) => !selectedRegion || d.regionId === selectedRegion)
-                    .map((district) => (
+                  )}
+                  {filteredDistricts.map((district) => (
                       <SelectItem key={district.id} value={district.id}>
                         {district.name}
                       </SelectItem>

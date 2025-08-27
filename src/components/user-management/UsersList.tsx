@@ -42,6 +42,7 @@ export function UsersList() {
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [isBulkStatusDialogOpen, setIsBulkStatusDialogOpen] = useState(false);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   
@@ -57,6 +58,11 @@ export function UsersList() {
   const [showTempPasswordDialog, setShowTempPasswordDialog] = useState(false);
   const [tempPasswordInfo, setTempPasswordInfo] = useState<{ tempPassword: string; email: string } | null>(null);
   const [userStatus, setUserStatus] = useState<"pre_registered" | "active" | "inactive">("pre_registered");
+  const [bulkStatus, setBulkStatus] = useState<"pre_registered" | "active" | "inactive">("active");
+  const [selectedUsersForBulkUpdate, setSelectedUsersForBulkUpdate] = useState<string[]>([]);
+  const [bulkStatusFilter, setBulkStatusFilter] = useState<"pre_registered" | "active" | "inactive" | null>(null);
+  const [bulkRegionFilter, setBulkRegionFilter] = useState<string | null>(null);
+  const [bulkDistrictFilter, setBulkDistrictFilter] = useState<string | null>(null);
   
   // Check if current user is system admin, global engineer, or ICT
   const isSystemAdmin = currentUser?.role === "system_admin";
@@ -345,6 +351,52 @@ export function UsersList() {
     } catch (error) {
       console.error("Error updating user:", error);
       toast.error("Failed to update user");
+    }
+  };
+
+  const handleBulkStatusUpdate = async () => {
+    if (selectedUsersForBulkUpdate.length === 0) {
+      toast.error("Please select at least one user to update");
+      return;
+    }
+
+    try {
+      const updatePromises = selectedUsersForBulkUpdate.map(async (userId) => {
+        const user = users.find(u => u.id === userId);
+        if (!user) return;
+
+        const updateData: Partial<User> = {
+          status: bulkStatus,
+        };
+
+        // Log the bulk status update action
+        await LoggingService.getInstance().logEditAction(
+          currentUser.id,
+          currentUser.name,
+          currentUser.role,
+          "user",
+          userId,
+          user, // old values
+          { ...user, ...updateData }, // new values
+          `Bulk status update: ${user.email} to ${bulkStatus}`,
+          user.region,
+          user.district
+        );
+
+        // Update user status via AuthContext function
+        await updateUser(userId, updateData);
+      });
+
+      await Promise.all(updatePromises);
+      
+      // Reset the bulk update state
+      setSelectedUsersForBulkUpdate([]);
+      setIsBulkStatusDialogOpen(false);
+      
+      toast.success(`Successfully updated status for ${selectedUsersForBulkUpdate.length} user(s) to ${bulkStatus}`);
+    } catch (error) {
+      console.error("Error updating user statuses:", error);
+      toast.error("Failed to update user statuses");
     }
   };
   
@@ -668,6 +720,7 @@ export function UsersList() {
       filtered = filtered.filter(user =>
         (user.name && user.name.toLowerCase().includes(lowerCaseSearchTerm)) ||
         (user.email && user.email.toLowerCase().includes(lowerCaseSearchTerm)) ||
+        (user.staffId && user.staffId.toLowerCase().includes(lowerCaseSearchTerm)) ||
         (user.region && user.region.toLowerCase().includes(lowerCaseSearchTerm)) ||
         (user.district && user.district.toLowerCase().includes(lowerCaseSearchTerm))
       );
@@ -707,6 +760,7 @@ export function UsersList() {
 
   // Reset all filters
   const resetFilters = () => {
+    setSearchTerm('');
     setRoleFilter("all");
     // ICT users cannot reset region filter - it's locked to their assigned region
     if (!isICT) {
@@ -730,109 +784,126 @@ export function UsersList() {
         </div>
       )}
       
-      {/* Search and Add User Section */}
-      <div className="flex flex-col gap-3 bg-muted/30 p-3 rounded-md">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-          <div className="relative w-full sm:w-auto sm:min-w-[250px]">
-            <Search className="absolute left-2.5 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
-              type="search"
-              placeholder="Search users..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-8 w-full bg-background h-9 text-sm"
-            />
-          </div>
-          <div className="flex gap-2">
-            <Button 
-              onClick={fetchUsersManually}
-              disabled={isLoading}
-              variant="outline"
-              className="w-full sm:w-auto h-9 text-sm px-3"
-            >
-              {isLoading ? (
-                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-primary mr-2"></div>
-              ) : (
-                <Users size={15} className="mr-2" />
-              )}
-              Refresh
-            </Button>
-            {canManageUsers && (
-              <Button 
-                onClick={() => setIsAddDialogOpen(true)} 
-                className="w-full sm:w-auto bg-primary hover:bg-primary/90 h-9 text-sm px-3"
-              >
-                <PlusCircle size={15} className="mr-2" />
-                Add New User
-              </Button>
-            )}
-          </div>
-        </div>
-        {/* Filter Section */}
-        <div className="flex flex-col sm:flex-row gap-2 mt-2 items-end">
-          <div className="w-full sm:w-1/4">
-            <Label>Filter by Role</Label>
-            <Select value={roleFilter} onValueChange={v => setRoleFilter(v as User["role"] | "all")}> 
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder="Select role" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Roles</SelectItem>
-                {roles.map(role => (
-                  <SelectItem key={role.id} value={role.id}>
-                    {role.displayName || role.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="w-full sm:w-1/4">
-            <Label>Filter by Region</Label>
-            <Select value={regionFilter} onValueChange={v => setRegionFilter(v)} disabled={isICT}>
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder="Select region" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Regions</SelectItem>
-                {regions.map(region => (
-                  <SelectItem key={region.id} value={region.name}>{region.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-          </div>
-          <div className="w-full sm:w-1/4">
-                            <Label>Filter by District/Section</Label>
-            <Select value={districtFilter} onValueChange={v => setDistrictFilter(v)} disabled={regionFilter === "all"}>
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder="Select district" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Districts</SelectItem>
-                {districts.filter(d => regionFilter === "all" || d.regionId === regions.find(r => r.name === regionFilter)?.id).map(district => (
-                  <SelectItem key={district.id} value={district.name}>{district.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="w-full sm:w-1/4">
-            <Label>Filter by Status</Label>
-            <Select value={statusFilter} onValueChange={v => setStatusFilter(v as User["status"] | "all")}>
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder="Select status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Status</SelectItem>
-                <SelectItem value="active">Active</SelectItem>
-                <SelectItem value="inactive">Inactive</SelectItem>
-                <SelectItem value="pre_registered">Pending Approval</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="w-full sm:w-auto flex items-end">
-            <Button variant="outline" onClick={resetFilters} className="w-full sm:w-auto">Reset Filters</Button>
-          </div>
-        </div>
+             {/* Search and Add User Section */}
+       <div className="flex flex-col gap-3 bg-muted/30 p-3 rounded-md">
+         <div className="flex flex-col gap-3">
+           <div className="relative w-full">
+             <Search className="absolute left-2.5 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+             <Input
+               type="search"
+               placeholder="Search by name, email, staff ID, region, or district..."
+               value={searchTerm}
+               onChange={(e) => setSearchTerm(e.target.value)}
+               className="pl-8 w-full bg-background h-9 text-sm"
+             />
+           </div>
+           <div className="flex flex-col sm:flex-row gap-2">
+             <Button 
+               onClick={fetchUsersManually}
+               disabled={isLoading}
+               variant="outline"
+               className="w-full sm:w-auto h-9 text-sm px-3"
+             >
+               {isLoading ? (
+                 <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-primary mr-2"></div>
+               ) : (
+                 <Users size={15} className="mr-2" />
+               )}
+               Refresh
+             </Button>
+             {canManageUsers && (
+               <Button 
+                 onClick={() => setIsAddDialogOpen(true)} 
+                 className="w-full sm:w-auto bg-primary hover:bg-primary/90 h-9 text-sm px-3"
+               >
+                 <PlusCircle size={15} className="mr-2" />
+                 Add New User
+               </Button>
+             )}
+             {(isSystemAdmin || isICT) && (
+               <Button 
+                 variant="outline"
+                 onClick={() => {
+                   setIsBulkStatusDialogOpen(true);
+                   setBulkStatusFilter(null);
+                   setBulkRegionFilter(null);
+                   setBulkDistrictFilter(null);
+                   setSelectedUsersForBulkUpdate([]);
+                 }} 
+                 className="w-full sm:w-auto h-9 text-sm px-3"
+               >
+                 <Clock size={15} className="mr-2" />
+                 Bulk Update Status
+               </Button>
+             )}
+           </div>
+         </div>
+                 {/* Filter Section */}
+         <div className="flex flex-col gap-3 mt-2">
+           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+             <div className="w-full">
+               <Label className="text-xs sm:text-sm">Filter by Role</Label>
+               <Select value={roleFilter} onValueChange={v => setRoleFilter(v as User["role"] | "all")}> 
+                 <SelectTrigger className="w-full h-9 text-xs sm:text-sm">
+                   <SelectValue placeholder="Select role" />
+                 </SelectTrigger>
+                 <SelectContent>
+                   <SelectItem value="all">All Roles</SelectItem>
+                   {roles.map(role => (
+                     <SelectItem key={role.id} value={role.id}>
+                       {role.displayName || role.name}
+                     </SelectItem>
+                   ))}
+                 </SelectContent>
+               </Select>
+             </div>
+             <div className="w-full">
+               <Label className="text-xs sm:text-sm">Filter by Region</Label>
+               <Select value={regionFilter} onValueChange={v => setRegionFilter(v)} disabled={isICT}>
+                 <SelectTrigger className="w-full h-9 text-xs sm:text-sm">
+                   <SelectValue placeholder="Select region" />
+                 </SelectTrigger>
+                 <SelectContent>
+                   <SelectItem value="all">All Regions</SelectItem>
+                   {regions.map(region => (
+                     <SelectItem key={region.id} value={region.name}>{region.name}</SelectItem>
+                   ))}
+                 </SelectContent>
+               </Select>
+             </div>
+             <div className="w-full">
+               <Label className="text-xs sm:text-sm">Filter by District/Section</Label>
+               <Select value={districtFilter} onValueChange={v => setDistrictFilter(v)} disabled={regionFilter === "all"}>
+                 <SelectTrigger className="w-full h-9 text-xs sm:text-sm">
+                   <SelectValue placeholder="Select district" />
+                 </SelectTrigger>
+                 <SelectContent>
+                   <SelectItem value="all">All Districts</SelectItem>
+                   {districts.filter(d => regionFilter === "all" || d.regionId === regions.find(r => r.name === regionFilter)?.id).map(district => (
+                     <SelectItem key={district.id} value={district.name}>{district.name}</SelectItem>
+                   ))}
+                 </SelectContent>
+               </Select>
+             </div>
+             <div className="w-full">
+               <Label className="text-xs sm:text-sm">Filter by Status</Label>
+               <Select value={statusFilter} onValueChange={v => setStatusFilter(v as User["status"] | "all")}>
+                 <SelectTrigger className="w-full h-9 text-xs sm:text-sm">
+                   <SelectValue placeholder="Select status" />
+                 </SelectTrigger>
+                 <SelectContent>
+                   <SelectItem value="all">All Status</SelectItem>
+                   <SelectItem value="active">Active</SelectItem>
+                   <SelectItem value="inactive">Inactive</SelectItem>
+                   <SelectItem value="pre_registered">Pending Approval</SelectItem>
+                 </SelectContent>
+               </Select>
+             </div>
+           </div>
+           <div className="flex justify-center sm:justify-end">
+             <Button variant="outline" onClick={resetFilters} className="w-full sm:w-auto h-9 text-sm">Reset Filters</Button>
+           </div>
+         </div>
       </div>
       
       {/* Pending Users Section */}
@@ -858,43 +929,43 @@ export function UsersList() {
             <p className="text-sm text-yellow-700 mb-3">
               The following users have registered but require administrator approval to access the system.
             </p>
-            <div className="space-y-2">
-              {pendingUsers
-                .slice(0, 3) // Show first 3 pending users
-                .map(user => (
-                  <div key={user.id} className="flex items-center justify-between bg-white rounded p-2">
-                    <div className="flex items-center space-x-3">
-                      <Avatar className="h-8 w-8">
-                        <AvatarImage src={user.photoURL} />
-                        <AvatarFallback>{user.name?.charAt(0) || 'U'}</AvatarFallback>
-                      </Avatar>
-                      <div>
-                        <span className="font-medium text-sm"><SafeText content={user.name} /></span>
-                        <span className="text-xs text-gray-500 block"><SafeText content={user.email} /></span>
-                      </div>
-                    </div>
-                    <Button
-                      size="sm"
-                      onClick={() => openEditDialog(user)}
-                      className="bg-yellow-600 hover:bg-yellow-700 text-white"
-                    >
-                      Review
-                    </Button>
-                  </div>
-                ))}
-              {pendingUsers.length > 3 && (
-                <div className="text-center">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setStatusFilter('pre_registered')}
-                    className="text-yellow-700 border-yellow-300 hover:bg-yellow-100"
-                  >
-                    View All Pending Users
-                  </Button>
-                </div>
-              )}
-            </div>
+                         <div className="space-y-2">
+               {pendingUsers
+                 .slice(0, 3) // Show first 3 pending users
+                 .map(user => (
+                   <div key={user.id} className="flex flex-col sm:flex-row items-start sm:items-center justify-between bg-white rounded p-2 gap-2">
+                     <div className="flex items-center space-x-2 sm:space-x-3 min-w-0 flex-1">
+                       <Avatar className="h-7 w-7 sm:h-8 sm:w-8">
+                         <AvatarImage src={user.photoURL} />
+                         <AvatarFallback className="text-xs sm:text-sm">{user.name?.charAt(0) || 'U'}</AvatarFallback>
+                       </Avatar>
+                       <div className="min-w-0 flex-1">
+                         <span className="font-medium text-sm truncate block"><SafeText content={user.name} /></span>
+                         <span className="text-xs text-gray-500 truncate block"><SafeText content={user.email} /></span>
+                       </div>
+                     </div>
+                     <Button
+                       size="sm"
+                       onClick={() => openEditDialog(user)}
+                       className="bg-yellow-600 hover:bg-yellow-700 text-white w-full sm:w-auto text-xs sm:text-sm"
+                     >
+                       Review
+                     </Button>
+                   </div>
+                 ))}
+               {pendingUsers.length > 3 && (
+                 <div className="text-center">
+                   <Button
+                     variant="outline"
+                     size="sm"
+                     onClick={() => setStatusFilter('pre_registered')}
+                     className="text-yellow-700 border-yellow-300 hover:bg-yellow-100 w-full sm:w-auto"
+                   >
+                     View All Pending Users
+                   </Button>
+                 </div>
+               )}
+             </div>
           </div>
         ) : (
           <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4">
@@ -908,337 +979,351 @@ export function UsersList() {
         );
       })()}
       
-      {/* User Stats Dashboard */}
-      <div className="flex justify-center mb-4">
-        <div className="inline-flex gap-3">
-          <div className="bg-primary/10 rounded-md px-4 py-2">
-            <div className="flex flex-col items-center">
-              <span className="text-xs font-medium text-muted-foreground">Active Users</span>
-              <span className="text-lg font-bold text-primary">
-                {users?.filter(user => !user.disabled).length || 0}
-              </span>
-            </div>
-          </div>
-          <div className="bg-destructive/10 rounded-md px-4 py-2">
-            <div className="flex flex-col items-center">
-              <span className="text-xs font-medium text-muted-foreground">Disabled Users</span>
-              <span className="text-lg font-bold text-destructive">
-                {users?.filter(user => user.disabled).length || 0}
-              </span>
-            </div>
-          </div>
-          <div className="bg-yellow-100 rounded-md px-4 py-2">
-            <div className="flex flex-col items-center">
-              <span className="text-xs font-medium text-muted-foreground">Pending Approval</span>
-              <span className="text-lg font-bold text-yellow-700">
-                {users?.filter(user => user.status === 'pre_registered' || user.role === 'pending').length || 0}
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
+             {/* User Stats Dashboard */}
+       <div className="flex justify-center mb-4">
+         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 w-full max-w-md">
+           <div className="bg-primary/10 rounded-md px-3 py-2 text-center">
+             <div className="flex flex-col items-center">
+               <span className="text-xs font-medium text-muted-foreground">Active Users</span>
+               <span className="text-base sm:text-lg font-bold text-primary">
+                 {users?.filter(user => !user.disabled).length || 0}
+               </span>
+             </div>
+           </div>
+           <div className="bg-destructive/10 rounded-md px-3 py-2 text-center">
+             <div className="flex flex-col items-center">
+               <span className="text-xs font-medium text-muted-foreground">Disabled Users</span>
+               <span className="text-base sm:text-lg font-bold text-destructive">
+                 {users?.filter(user => user.disabled).length || 0}
+               </span>
+             </div>
+           </div>
+           <div className="bg-yellow-100 rounded-md px-3 py-2 text-center">
+             <div className="flex flex-col items-center">
+               <span className="text-xs font-medium text-muted-foreground">Pending Approval</span>
+               <span className="text-base sm:text-lg font-bold text-yellow-700">
+                 {users?.filter(user => user.status === 'pre_registered' || user.role === 'pending').length || 0}
+               </span>
+             </div>
+           </div>
+         </div>
+       </div>
       
-      {/* Users Table Section */}
-      {isLoading ? (
-        <div className="flex flex-col items-center justify-center py-10">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
-          <p className="mt-4 text-sm text-muted-foreground">Loading user data...</p>
-        </div>
-      ) : users && users.length > 0 ? (
-        <Card className="border-none shadow-sm">
-          <CardContent className="p-0">
-            <div className="overflow-x-auto">
-              <Table>
-                <TableCaption className="mt-4">Total users: {filteredUsers.length}</TableCaption>
-                <TableHeader>
-                  <TableRow className="bg-muted/50 hover:bg-muted/50">
-                    <TableHead className="whitespace-nowrap font-semibold min-w-[180px]">User Details</TableHead>
-                    <TableHead className="whitespace-nowrap font-semibold min-w-[160px]">Role & Status</TableHead>
-                    <TableHead className="whitespace-nowrap font-semibold min-w-[180px] text-right sticky right-0 bg-muted/50">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredUsers.length > 0 ? (
-                    filteredUsers.map(user => (
-                      <TableRow key={user.id} className="group">
-                        <TableCell>
-                          <div className="flex items-center space-x-3">
-                            <Avatar className="h-8 w-8">
-                              <AvatarImage src={user.photoURL} />
-                              <AvatarFallback>{user.name?.charAt(0) || 'U'}</AvatarFallback>
-                            </Avatar>
-                            <div>
-                              <span className="font-semibold"><SafeText content={user.name} /></span>
-                              <span className="text-sm text-muted-foreground block"><SafeText content={user.email} /></span>
-                            </div>
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex flex-col gap-2">
-                            <Badge className={`${getRoleBadgeColor(user.role)} px-2 py-0.5 w-fit`}>
-                              <SafeText content={getRoleLabel(user.role)} />
-                            </Badge>
-                            <Badge 
-                              variant={user.disabled ? "destructive" : "default"} 
-                              className="w-fit"
-                            >
-                              <SafeText content={user.disabled ? "Disabled" : "Active"} />
-                            </Badge>
-                            {user.status && (
-                              <Badge className={`${getStatusBadgeColor(user.status)} w-fit`}>
-                                <SafeText content={getStatusLabel(user.status)} />
-                              </Badge>
-                            )}
-                          </div>
-                        </TableCell>
-                        <TableCell className="p-0 sticky right-0 bg-background">
-                          <div className="flex justify-end items-center gap-1 px-2 py-1 bg-background">
-                            {(canManageUsers || isICT) && (
-                              <div className="flex items-center gap-0.5">
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    openEditDialog(user);
-                                  }}
-                                  className="h-7 w-7 hover:bg-muted"
-                                  title="Edit user"
-                                >
-                                  <EditIcon className="h-3.5 w-3.5" />
-                                </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleResetPassword(user.id);
-                                  }}
-                                  className="h-7 w-7 hover:bg-muted"
-                                  title="Reset password"
-                                >
-                                  <KeyRound className="h-3.5 w-3.5" />
-                                </Button>
-                                {(isSystemAdmin || isICT) && (
-                                  <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      openDeleteDialog(user);
-                                    }}
-                                    className="h-7 w-7 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                                    title="Delete user"
-                                  >
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                  </Button>
-                                )}
-                              </div>
-                            )}
-                            {(isSystemAdmin || isICT) && (
-                              <Button
-                                variant={user.disabled ? "outline" : "ghost"}
-                                size="sm"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleDisableUser(user);
-                                }}
-                                className={`h-7 px-2 text-xs min-w-[50px] ${
-                                  user.disabled ? 'hover:bg-primary/10 hover:text-primary' : 'hover:bg-destructive/10 hover:text-destructive'
-                                }`}
-                              >
-                                {user.disabled ? "Enable" : "Disable"}
-                              </Button>
-                            )}
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  ) : (
-                    <TableRow>
-                      <TableCell colSpan={3} className="h-24 text-center">
-                        <div className="flex flex-col items-center justify-center text-muted-foreground">
-                          <Users className="h-8 w-8 mb-2" />
-                          {searchTerm ? 'No users match your search.' : 'No users found.'}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  )}
-                </TableBody>
-              </Table>
-            </div>
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="text-center py-10 border rounded-lg bg-muted/10">
-          <Users className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
-          <p className="text-muted-foreground">No users found</p>
-          <p className="text-sm mt-2 text-muted-foreground">Create a new user by clicking the "Add User" button above</p>
-        </div>
-      )}
+             {/* Users Table Section */}
+       {isLoading ? (
+         <div className="flex flex-col items-center justify-center py-10">
+           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
+           <p className="mt-4 text-sm text-muted-foreground">Loading user data...</p>
+         </div>
+       ) : users && users.length > 0 ? (
+         <Card className="border-none shadow-sm">
+           <CardContent className="p-0">
+             <div className="overflow-x-auto">
+               <Table>
+                 <TableCaption className="mt-4">Total users: {filteredUsers.length}</TableCaption>
+                 <TableHeader>
+                   <TableRow className="bg-muted/50 hover:bg-muted/50">
+                     <TableHead className="whitespace-nowrap font-semibold min-w-[200px]">User Details</TableHead>
+                     <TableHead className="whitespace-nowrap font-semibold min-w-[140px]">Role & Status</TableHead>
+                     <TableHead className="whitespace-nowrap font-semibold min-w-[120px] text-right sticky right-0 bg-muted/50">Actions</TableHead>
+                   </TableRow>
+                 </TableHeader>
+                 <TableBody>
+                   {filteredUsers.length > 0 ? (
+                     filteredUsers.map(user => (
+                       <TableRow key={user.id} className="group">
+                         <TableCell>
+                           <div className="flex items-center space-x-2 sm:space-x-3">
+                             <Avatar className="h-7 w-7 sm:h-8 sm:w-8">
+                               <AvatarImage src={user.photoURL} />
+                               <AvatarFallback className="text-xs sm:text-sm">{user.name?.charAt(0) || 'U'}</AvatarFallback>
+                             </Avatar>
+                             <div className="min-w-0 flex-1">
+                               <span className="font-semibold text-sm sm:text-base truncate block"><SafeText content={user.name} /></span>
+                               <span className="text-xs sm:text-sm text-muted-foreground truncate block"><SafeText content={user.email} /></span>
+                             </div>
+                           </div>
+                         </TableCell>
+                         <TableCell>
+                           <div className="flex flex-col gap-1 sm:gap-2">
+                             <Badge className={`${getRoleBadgeColor(user.role)} px-1.5 sm:px-2 py-0.5 w-fit text-xs`}>
+                               <SafeText content={getRoleLabel(user.role)} />
+                             </Badge>
+                             <Badge 
+                               variant={user.disabled ? "destructive" : "default"} 
+                               className="w-fit text-xs"
+                             >
+                               <SafeText content={user.disabled ? "Disabled" : "Active"} />
+                             </Badge>
+                             {user.status && (
+                               <Badge className={`${getStatusBadgeColor(user.status)} w-fit text-xs`}>
+                                 <SafeText content={getStatusLabel(user.status)} />
+                               </Badge>
+                             )}
+                           </div>
+                         </TableCell>
+                         <TableCell className="p-0 sticky right-0 bg-background">
+                           <div className="flex justify-end items-center gap-0.5 sm:gap-1 px-1 sm:px-2 py-1 bg-background">
+                             {(canManageUsers || isICT) && (
+                               <div className="flex items-center gap-0.5">
+                                 <Button
+                                   variant="ghost"
+                                   size="icon"
+                                   onClick={(e) => {
+                                     e.stopPropagation();
+                                     openEditDialog(user);
+                                   }}
+                                   className="h-6 w-6 sm:h-7 sm:w-7 hover:bg-muted"
+                                   title="Edit user"
+                                 >
+                                   <EditIcon className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                                 </Button>
+                                 <Button
+                                   variant="ghost"
+                                   size="icon"
+                                   onClick={(e) => {
+                                     e.stopPropagation();
+                                     handleResetPassword(user.id);
+                                   }}
+                                   className="h-6 w-6 sm:h-7 sm:w-7 hover:bg-muted"
+                                   title="Reset password"
+                                 >
+                                   <KeyRound className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                                 </Button>
+                                 {(isSystemAdmin || isICT) && (
+                                   <Button
+                                     variant="ghost"
+                                     size="icon"
+                                     onClick={(e) => {
+                                       e.stopPropagation();
+                                       openDeleteDialog(user);
+                                     }}
+                                     className="h-6 w-6 sm:h-7 sm:w-7 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                     title="Delete user"
+                                   >
+                                     <Trash2 className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                                   </Button>
+                                 )}
+                               </div>
+                             )}
+                             {(isSystemAdmin || isICT) && (
+                               <Button
+                                 variant={user.disabled ? "outline" : "ghost"}
+                                 size="sm"
+                                 onClick={(e) => {
+                                   e.stopPropagation();
+                                   handleDisableUser(user);
+                                 }}
+                                 className={`h-6 sm:h-7 px-1.5 sm:px-2 text-xs min-w-[40px] sm:min-w-[50px] ${
+                                   user.disabled ? 'hover:bg-primary/10 hover:text-primary' : 'hover:bg-destructive/10 hover:text-destructive'
+                                 }`}
+                               >
+                                 {user.disabled ? "Enable" : "Disable"}
+                               </Button>
+                             )}
+                             {(isSystemAdmin || isICT) && (
+                               <Button
+                                 variant="ghost"
+                                 size="sm"
+                                 onClick={(e) => {
+                                   e.stopPropagation();
+                                   openEditDialog(user);
+                                 }}
+                                 className="h-6 sm:h-7 px-1.5 sm:px-2 text-xs min-w-[40px] sm:min-w-[50px] hover:bg-primary/10 hover:text-primary"
+                                 title="Update Status"
+                               >
+                                 <Clock className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                               </Button>
+                             )}
+                           </div>
+                         </TableCell>
+                       </TableRow>
+                     ))
+                   ) : (
+                     <TableRow>
+                       <TableCell colSpan={3} className="h-24 text-center">
+                         <div className="flex flex-col items-center justify-center text-muted-foreground">
+                           <Users className="h-8 w-8 mb-2" />
+                           {searchTerm ? 'No users match your search.' : 'No users found.'}
+                         </div>
+                       </TableCell>
+                     </TableRow>
+                   )}
+                 </TableBody>
+               </Table>
+             </div>
+           </CardContent>
+         </Card>
+       ) : (
+         <div className="text-center py-10 border rounded-lg bg-muted/10">
+           <Users className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
+           <p className="text-muted-foreground">No users found</p>
+           <p className="text-sm mt-2 text-muted-foreground">Create a new user by clicking the "Add User" button above</p>
+         </div>
+       )}
       
-      {/* Add User Dialog */}
-      <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
-        <DialogContent className="w-[95vw] sm:max-w-[600px]">
-          <DialogHeader>
-            <DialogTitle className="text-xl font-semibold">Add New User</DialogTitle>
-            <DialogDescription className="text-muted-foreground">
-              Fill in the details to create a new user account.
-            </DialogDescription>
-          </DialogHeader>
+             {/* Add User Dialog */}
+       <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
+         <DialogContent className="w-[95vw] sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
+           <DialogHeader>
+             <DialogTitle className="text-lg sm:text-xl font-semibold">Add New User</DialogTitle>
+             <DialogDescription className="text-muted-foreground text-sm">
+               Fill in the details to create a new user account.
+             </DialogDescription>
+           </DialogHeader>
           
-          <div className="space-y-4 py-4">
-            <div className="grid gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="name">Full Name</Label>
-                <Input
-                  id="name"
-                  placeholder="John Doe"
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  className="w-full"
-                />
-              </div>
+                     <div className="space-y-4 py-4">
+             <div className="grid gap-4">
+               <div className="space-y-2">
+                 <Label htmlFor="name" className="text-sm font-medium">Full Name</Label>
+                 <Input
+                   id="name"
+                   placeholder="John Doe"
+                   value={newName}
+                   onChange={(e) => setNewName(e.target.value)}
+                   className="w-full h-9 text-sm"
+                 />
+               </div>
+               
+               <div className="space-y-2">
+                 <Label htmlFor="email" className="text-sm font-medium">Email</Label>
+                 <Input
+                   id="email"
+                   type="email"
+                   placeholder="name@example.com"
+                   value={newEmail}
+                   onChange={(e) => setNewEmail(e.target.value)}
+                   className="w-full h-9 text-sm"
+                 />
+               </div>
+               
+               <div className="space-y-2">
+                 <Label htmlFor="staffId" className="text-sm font-medium">Staff ID</Label>
+                 <Input
+                   id="staffId"
+                   placeholder="Enter staff ID"
+                   value={newStaffId}
+                   onChange={(e) => setNewStaffId(e.target.value)}
+                   className="w-full h-9 text-sm"
+                 />
+               </div>
+               
+               <div className="space-y-2">
+                 <Label htmlFor="role" className="text-sm font-medium">Role</Label>
+                 <Select value={newRole || ""} onValueChange={(value) => setNewRole(value as User["role"])}>
+                   <SelectTrigger className="w-full h-9 text-sm">
+                     <SelectValue placeholder="Select role" />
+                   </SelectTrigger>
+                   <SelectContent>
+                     {roles.map(role => (
+                       <SelectItem key={role.id} value={role.id}>
+                         {role.displayName || role.name}
+                       </SelectItem>
+                     ))}
+                   </SelectContent>
+                 </Select>
+               </div>
               
-              <div className="space-y-2">
-                <Label htmlFor="email">Email</Label>
-                <Input
-                  id="email"
-                  type="email"
-                  placeholder="name@example.com"
-                  value={newEmail}
-                  onChange={(e) => setNewEmail(e.target.value)}
-                  className="w-full"
-                />
-              </div>
-              
-              <div className="space-y-2">
-                <Label htmlFor="staffId">Staff ID</Label>
-                <Input
-                  id="staffId"
-                  placeholder="Enter staff ID"
-                  value={newStaffId}
-                  onChange={(e) => setNewStaffId(e.target.value)}
-                  className="w-full"
-                />
-              </div>
-              
-              <div className="space-y-2">
-                <Label htmlFor="role">Role</Label>
-                <Select value={newRole || ""} onValueChange={(value) => setNewRole(value as User["role"])}>
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder="Select role" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {roles.map(role => (
-                      <SelectItem key={role.id} value={role.id}>
-                        {role.displayName || role.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              
-              {(newRole === "regional_engineer" || newRole === "project_engineer" || newRole === "regional_general_manager" || newRole === "district_engineer" || newRole === "district_manager" || newRole === "technician") ||
-                (newRole === "ict" && (isSystemAdmin || isGlobalEngineer)) ? (
-                <div className="space-y-2">
-                  <Label htmlFor="region">Region</Label>
-                  {isICT && currentUser?.region ? (
-                    <div className="flex items-center gap-2">
-                      <Input
-                        value={currentUser.region}
-                        disabled
-                        className="w-full bg-muted"
-                      />
-                      <p className="text-xs text-muted-foreground">
-                        Your assigned region
-                      </p>
-                    </div>
-                  ) : (
-                    <Select
-                      value={newRegion}
-                      onValueChange={setNewRegion}
-                    >
-                      <SelectTrigger className="w-full">
-                        <SelectValue placeholder="Select region" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {regions.map(region => (
-                          <SelectItem key={region.id} value={region.name}>
-                            {region.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                </div>
-              ) : null}
-              
-              {(newRole === "district_engineer" || newRole === "district_manager" || newRole === "technician") && (newRegion || (isICT && currentUser?.region)) && (
-                <div className="space-y-2">
-                  <Label htmlFor="district">District/Section</Label>
-                  {isICT && currentUser?.district ? (
-                    <div className="flex items-center gap-2">
-                      <Input
-                        value={currentUser.district}
-                        disabled
-                        className="w-full bg-muted"
-                      />
-                      <p className="text-xs text-muted-foreground">
-                        Your assigned district
-                      </p>
-                    </div>
-                  ) : (
-                    <Select value={newDistrict} onValueChange={setNewDistrict}>
-                      <SelectTrigger className="w-full">
-                        <SelectValue placeholder="Select district" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {availableDistricts.map(district => (
-                          <SelectItem key={district.id} value={district.name}>
-                            {district.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                </div>
-              )}
-              
-              <div className="space-y-2">
-                <Label htmlFor="status">Status</Label>
-                <Select value={userStatus} onValueChange={(value: "pre_registered" | "active" | "inactive") => setUserStatus(value)}>
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder="Select status" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="pre_registered">Pre-registered (Not in Azure AD yet)</SelectItem>
-                    <SelectItem value="active">Active (Can log in)</SelectItem>
-                    <SelectItem value="inactive">Inactive (Disabled)</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+                             {(newRole === "regional_engineer" || newRole === "project_engineer" || newRole === "regional_general_manager" || newRole === "district_engineer" || newRole === "district_manager" || newRole === "technician") ||
+                 (newRole === "ict" && (isSystemAdmin || isGlobalEngineer)) ? (
+                 <div className="space-y-2">
+                   <Label htmlFor="region" className="text-sm font-medium">Region</Label>
+                   {isICT && currentUser?.region ? (
+                     <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2">
+                       <Input
+                         value={currentUser.region}
+                         disabled
+                         className="w-full bg-muted h-9 text-sm"
+                       />
+                       <p className="text-xs text-muted-foreground">
+                         Your assigned region
+                       </p>
+                     </div>
+                   ) : (
+                     <Select
+                       value={newRegion}
+                       onValueChange={setNewRegion}
+                     >
+                       <SelectTrigger className="w-full h-9 text-sm">
+                         <SelectValue placeholder="Select region" />
+                       </SelectTrigger>
+                       <SelectContent>
+                         {regions.map(region => (
+                           <SelectItem key={region.id} value={region.name}>
+                             {region.name}
+                           </SelectItem>
+                         ))}
+                       </SelectContent>
+                     </Select>
+                   )}
+                 </div>
+               ) : null}
+               
+               {(newRole === "district_engineer" || newRole === "district_manager" || newRole === "technician") && (newRegion || (isICT && currentUser?.region)) && (
+                 <div className="space-y-2">
+                   <Label htmlFor="district" className="text-sm font-medium">District/Section</Label>
+                   {isICT && currentUser?.district ? (
+                     <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2">
+                       <Input
+                         value={currentUser.district}
+                         disabled
+                         className="w-full bg-muted h-9 text-sm"
+                       />
+                       <p className="text-xs text-muted-foreground">
+                         Your assigned district
+                       </p>
+                     </div>
+                   ) : (
+                     <Select value={newDistrict} onValueChange={setNewDistrict}>
+                       <SelectTrigger className="w-full h-9 text-sm">
+                         <SelectValue placeholder="Select district" />
+                       </SelectTrigger>
+                       <SelectContent>
+                         {availableDistricts.map(district => (
+                           <SelectItem key={district.id} value={district.name}>
+                             {district.name}
+                           </SelectItem>
+                         ))}
+                       </SelectContent>
+                     </Select>
+                   )}
+                 </div>
+               )}
+               
+               <div className="space-y-2">
+                 <Label htmlFor="status" className="text-sm font-medium">Status</Label>
+                 <Select value={userStatus} onValueChange={(value: "pre_registered" | "active" | "inactive") => setUserStatus(value)}>
+                   <SelectTrigger className="w-full h-9 text-sm">
+                     <SelectValue placeholder="Select status" />
+                   </SelectTrigger>
+                   <SelectContent>
+                     <SelectItem value="pre_registered">Pre-registered (Not in Azure AD yet)</SelectItem>
+                     <SelectItem value="active">Active (Can log in)</SelectItem>
+                     <SelectItem value="inactive">Inactive (Disabled)</SelectItem>
+                   </SelectContent>
+                 </Select>
+               </div>
             </div>
           </div>
           
-          <div className="flex flex-col sm:flex-row justify-end gap-2 mt-6">
-            <Button 
-              variant="outline" 
-              onClick={() => {
-                resetForm();
-                setIsAddDialogOpen(false);
-              }}
-              className="w-full sm:w-auto"
-            >
-              Cancel
-            </Button>
-            <Button 
-              onClick={handleAddUser}
-              className="w-full sm:w-auto"
-            >
-              Add User
-            </Button>
-          </div>
+                     <div className="flex flex-col sm:flex-row justify-end gap-2 mt-6">
+             <Button 
+               variant="outline" 
+               onClick={() => {
+                 resetForm();
+                 setIsAddDialogOpen(false);
+               }}
+               className="w-full sm:w-auto h-9 text-sm"
+             >
+               Cancel
+             </Button>
+             <Button 
+               onClick={handleAddUser}
+               className="w-full sm:w-auto h-9 text-sm"
+             >
+               Add User
+             </Button>
+           </div>
         </DialogContent>
       </Dialog>
       
@@ -1493,6 +1578,337 @@ export function UsersList() {
               Delete User
             </Button>
           </div>
+        </DialogContent>
+      </Dialog>
+      
+             {/* Bulk Status Update Dialog */}
+       <Dialog open={isBulkStatusDialogOpen} onOpenChange={setIsBulkStatusDialogOpen}>
+         <DialogContent className="w-[95vw] sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
+           <DialogHeader>
+             <DialogTitle className="text-lg sm:text-xl">Bulk Update User Status</DialogTitle>
+             <DialogDescription className="text-sm">
+               Select users and update their status in bulk
+             </DialogDescription>
+           </DialogHeader>
+          
+                     <div className="space-y-4 py-2">
+             <div className="space-y-2">
+               <Label className="text-sm font-medium">Select New Status</Label>
+               <Select value={bulkStatus} onValueChange={(value: "pre_registered" | "active" | "inactive") => setBulkStatus(value)}>
+                 <SelectTrigger className="h-9 text-sm">
+                   <SelectValue placeholder="Select status" />
+                 </SelectTrigger>
+                 <SelectContent>
+                   <SelectItem value="pre_registered">Pre-registered (Not in Azure AD yet)</SelectItem>
+                   <SelectItem value="active">Active (Can log in)</SelectItem>
+                   <SelectItem value="inactive">Inactive (Disabled)</SelectItem>
+                 </SelectContent>
+               </Select>
+             </div>
+            
+                         <div className="space-y-2">
+               <Label className="text-sm font-medium">Filter by Current Status (Optional)</Label>
+               <div className="flex gap-2">
+                 <Select 
+                   value={bulkStatusFilter || "all"} 
+                   onValueChange={(value) => setBulkStatusFilter(value === "all" ? null : value as "pre_registered" | "active" | "inactive")}
+                 >
+                   <SelectTrigger className="h-9 text-sm">
+                     <SelectValue placeholder="All statuses" />
+                   </SelectTrigger>
+                   <SelectContent>
+                     <SelectItem value="all">All Statuses</SelectItem>
+                     <SelectItem value="pre_registered">Pre-registered</SelectItem>
+                     <SelectItem value="active">Active</SelectItem>
+                     <SelectItem value="inactive">Inactive</SelectItem>
+                   </SelectContent>
+                 </Select>
+                 {bulkStatusFilter && (
+                   <Button
+                     variant="ghost"
+                     size="sm"
+                     onClick={() => setBulkStatusFilter(null)}
+                     className="h-7 px-2 text-xs"
+                   >
+                     Clear
+                   </Button>
+                 )}
+               </div>
+             </div>
+            
+                         <div className="space-y-2">
+               <Label className="text-sm font-medium">Filter by Region (Optional)</Label>
+               <div className="flex gap-2">
+                 <Select 
+                   value={bulkRegionFilter || "all"} 
+                   onValueChange={(value) => {
+                     setBulkRegionFilter(value === "all" ? null : value);
+                     setBulkDistrictFilter(null); // Reset district when region changes
+                   }}
+                   disabled={isICT && !!currentUser?.region} // ICT users can't change region filter
+                 >
+                   <SelectTrigger className="h-9 text-sm">
+                     <SelectValue placeholder={isICT && currentUser?.region ? currentUser.region : "All regions"} />
+                   </SelectTrigger>
+                   <SelectContent>
+                     <SelectItem value="all">All Regions</SelectItem>
+                     {regions.map(region => (
+                       <SelectItem key={region.id} value={region.name}>
+                         {region.name}
+                       </SelectItem>
+                     ))}
+                   </SelectContent>
+                 </Select>
+                 {bulkRegionFilter && (
+                   <Button
+                     variant="ghost"
+                     size="sm"
+                     onClick={() => {
+                       setBulkRegionFilter(null);
+                       setBulkDistrictFilter(null);
+                     }}
+                     className="h-7 px-2 text-xs"
+                   >
+                     Clear
+                   </Button>
+                 )}
+               </div>
+             </div>
+            
+                         <div className="space-y-2">
+               <Label className="text-sm font-medium">Filter by District/Section (Optional)</Label>
+               <div className="flex gap-2">
+                 <Select 
+                   value={bulkDistrictFilter || "all"} 
+                   onValueChange={(value) => setBulkDistrictFilter(value === "all" ? null : value)}
+                   disabled={!bulkRegionFilter && !(isICT && currentUser?.region)} // Disable if no region selected
+                 >
+                   <SelectTrigger className="h-9 text-sm">
+                     <SelectValue placeholder="All districts/sections" />
+                   </SelectTrigger>
+                   <SelectContent>
+                     <SelectItem value="all">All Districts/Sections</SelectItem>
+                     {districts
+                       .filter(d => {
+                         if (isICT && currentUser?.region) {
+                           return d.regionId === regions.find(r => r.name === currentUser.region)?.id;
+                         }
+                         if (bulkRegionFilter) {
+                           return d.regionId === regions.find(r => r.name === bulkRegionFilter)?.id;
+                         }
+                         return true;
+                         })
+                       .map(district => (
+                         <SelectItem key={district.id} value={district.name}>
+                           {district.name}
+                         </SelectItem>
+                       ))}
+                   </SelectContent>
+                 </Select>
+                 {bulkDistrictFilter && (
+                   <Button
+                     variant="ghost"
+                     size="sm"
+                     onClick={() => setBulkDistrictFilter(null)}
+                     className="h-7 px-2 text-xs"
+                   >
+                     Clear
+                   </Button>
+                   )}
+               </div>
+             </div>
+            
+                         <div className="space-y-2">
+               <Label className="text-sm font-medium">Select Users to Update</Label>
+               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-2 gap-2">
+                 <div className="flex flex-wrap gap-2">
+                   <Button
+                     variant="ghost"
+                     size="sm"
+                     onClick={() => {
+                       const filteredUsersForBulk = filteredUsers.filter(user => {
+                         // Apply status filter
+                         if (bulkStatusFilter && user.status !== bulkStatusFilter) return false;
+                         
+                         // Apply region filter
+                         if (bulkRegionFilter && user.region !== bulkRegionFilter) return false;
+                         
+                         // Apply district filter
+                         if (bulkDistrictFilter && user.district !== bulkDistrictFilter) return false;
+                         
+                         return true;
+                       });
+                       if (selectedUsersForBulkUpdate.length === filteredUsersForBulk.length) {
+                         setSelectedUsersForBulkUpdate([]);
+                       } else {
+                         setSelectedUsersForBulkUpdate(filteredUsersForBulk.map(u => u.id));
+                       }
+                     }}
+                     className="h-7 px-2 text-xs"
+                   >
+                     {(() => {
+                       const filteredUsersForBulk = filteredUsers.filter(user => {
+                         // Apply status filter
+                         if (bulkStatusFilter && user.status !== bulkStatusFilter) return false;
+                         
+                         // Apply region filter
+                         if (bulkRegionFilter && user.region !== bulkRegionFilter) return false;
+                         
+                         // Apply district filter
+                         if (bulkDistrictFilter && user.district !== bulkDistrictFilter) return false;
+                         
+                         return true;
+                       });
+                       return selectedUsersForBulkUpdate.length === filteredUsersForBulk.length ? 'Deselect All' : 'Select All';
+                     })()}
+                   </Button>
+                   {(bulkStatusFilter || bulkRegionFilter || bulkDistrictFilter) && (
+                     <Button
+                       variant="ghost"
+                       size="sm"
+                       onClick={() => {
+                         setBulkStatusFilter(null);
+                         setBulkRegionFilter(null);
+                         setBulkDistrictFilter(null);
+                         setSelectedUsersForBulkUpdate([]);
+                       }}
+                       className="h-7 px-2 text-xs text-blue-600 hover:text-blue-700"
+                     >
+                       Clear All Filters
+                     </Button>
+                   )}
+                 </div>
+                 <span className="text-xs text-muted-foreground">
+                   {(() => {
+                     const filteredUsersForBulk = filteredUsers.filter(user => {
+                       // Apply status filter
+                       if (bulkStatusFilter && user.status !== bulkStatusFilter) return false;
+                       
+                       // Apply region filter
+                       if (bulkRegionFilter && user.region !== bulkRegionFilter) return false;
+                       
+                       // Apply district filter
+                       if (bulkDistrictFilter && user.district !== bulkDistrictFilter) return false;
+                       
+                       return true;
+                     });
+                     return `${selectedUsersForBulkUpdate.length} of ${filteredUsersForBulk.length} selected`;
+                   })()}
+                 </span>
+               </div>
+              <div className="max-h-60 overflow-y-auto border rounded-md p-2">
+                {filteredUsers
+                  .filter(user => {
+                    // Apply status filter
+                    if (bulkStatusFilter && user.status !== bulkStatusFilter) return false;
+                    
+                    // Apply region filter
+                    if (bulkRegionFilter && user.region !== bulkRegionFilter) return false;
+                    
+                    // Apply district filter
+                    if (bulkDistrictFilter && user.district !== bulkDistrictFilter) return false;
+                    
+                    return true;
+                  })
+                  .map(user => (
+                    <div key={user.id} className="flex items-center space-x-2 py-1">
+                      <input
+                        type="checkbox"
+                        id={`user-${user.id}`}
+                        checked={selectedUsersForBulkUpdate.includes(user.id)}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedUsersForBulkUpdate(prev => [...prev, user.id]);
+                          } else {
+                            setSelectedUsersForBulkUpdate(prev => prev.filter(id => id !== user.id));
+                          }
+                        }}
+                        className="rounded"
+                      />
+                      <label htmlFor={`user-${user.id}`} className="text-sm cursor-pointer">
+                        <SafeText content={user.name} /> ({<SafeText content={user.email} />})
+                        <span className="ml-2 text-xs text-muted-foreground">
+                          Current: {user.status || 'N/A'}
+                        </span>
+                      </label>
+                    </div>
+                  ))}
+              </div>
+            </div>
+            
+            <div className="flex items-center justify-between text-sm text-muted-foreground">
+              <span>{selectedUsersForBulkUpdate.length} user(s) selected</span>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setSelectedUsersForBulkUpdate([])}
+                className="h-7 px-2 text-xs"
+              >
+                Clear Selection
+              </Button>
+            </div>
+            
+            {(bulkStatusFilter || bulkRegionFilter || bulkDistrictFilter) && (
+              <div className="bg-gray-50 border border-gray-200 rounded-lg p-3">
+                <div className="flex items-center gap-2 text-gray-800">
+                  <Search className="h-4 w-4" />
+                  <span className="text-sm font-medium">Active Filters</span>
+                </div>
+                <div className="flex flex-wrap gap-2 mt-2">
+                  {bulkStatusFilter && (
+                    <Badge variant="secondary" className="text-xs">
+                      Status: {bulkStatusFilter}
+                    </Badge>
+                  )}
+                  {bulkRegionFilter && (
+                    <Badge variant="secondary" className="text-xs">
+                      Region: {bulkRegionFilter}
+                    </Badge>
+                  )}
+                  {bulkDistrictFilter && (
+                    <Badge variant="secondary" className="text-xs">
+                      District: {bulkDistrictFilter}
+                    </Badge>
+                  )}
+                </div>
+              </div>
+            )}
+            
+            {selectedUsersForBulkUpdate.length > 0 && (
+              <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+                <div className="flex items-center gap-2 text-blue-800">
+                  <Clock className="h-4 w-4" />
+                  <span className="text-sm font-medium">Update Summary</span>
+                </div>
+                <p className="text-sm text-blue-700 mt-1">
+                  {selectedUsersForBulkUpdate.length} user(s) will be updated from their current status to <strong>{bulkStatus}</strong>
+                </p>
+              </div>
+            )}
+          </div>
+          
+                     <div className="flex flex-col sm:flex-row justify-end gap-2">
+             <Button 
+               variant="outline" 
+               onClick={() => {
+                 setIsBulkStatusDialogOpen(false);
+                 setBulkStatusFilter(null);
+                 setBulkRegionFilter(null);
+                 setBulkDistrictFilter(null);
+                 setSelectedUsersForBulkUpdate([]);
+               }}
+               className="w-full sm:w-auto h-9 text-sm"
+             >
+               Cancel
+             </Button>
+             <Button 
+               onClick={handleBulkStatusUpdate}
+               disabled={selectedUsersForBulkUpdate.length === 0}
+               className="w-full sm:w-auto h-9 text-sm"
+             >
+               Update {selectedUsersForBulkUpdate.length} User(s) to {bulkStatus}
+             </Button>
+           </div>
         </DialogContent>
       </Dialog>
     </div>

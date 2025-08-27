@@ -190,7 +190,7 @@ export default function UserProfilePage() {
               </div>
             </div>
             <div>
-              <div className="text-xs text-muted-foreground mb-1">District</div>
+                              <div className="text-xs text-muted-foreground mb-1">District/Section</div>
               <div className="font-medium text-base break-words">
                 {getDisplayText(districtName, districtsLoading)}
               </div>

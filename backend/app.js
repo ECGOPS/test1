@@ -1,7 +1,13 @@
 console.log('Starting backend app.js...');
+console.log('🔧 [STARTUP] Backend initialization started');
+console.log('🔧 [STARTUP] Current working directory:', __dirname);
+console.log('🔧 [STARTUP] Node.js version:', process.version);
+console.log('🔧 [STARTUP] Platform:', process.platform);
+console.log('🔧 [STARTUP] Architecture:', process.arch);
+
 // Set NODE_ENV for development
 process.env.NODE_ENV = process.env.NODE_ENV || 'development';
-console.log('NODE_ENV:', process.env.NODE_ENV);
+console.log('🔧 [STARTUP] NODE_ENV:', process.env.NODE_ENV);
 
 // Only load dotenv in development
 if (process.env.NODE_ENV === 'development') {
@@ -51,6 +57,7 @@ const jwtCheck = require('./auth');
 const { getUserRole } = require('./roles');
 const checkJwt = require('./authMiddleware');
 const { getContainer } = require('./cosmosClient');
+const autoFeatureDiscovery = require('./middleware/autoFeatureDiscovery');
 
 const app = express();
 
@@ -97,6 +104,28 @@ console.log('  AZURE_AD_AUDIENCE:', process.env.AZURE_AD_AUDIENCE ? '✅ Set' : 
 
 // Apply CORS middleware FIRST - before anything else
 app.use(cors(corsOptions));
+
+// Add a simple test route to verify server is working
+app.get('/api/test-server', (req, res) => {
+  console.log('🔧 [TEST] Test route called');
+  res.json({ 
+    message: 'Server is working!', 
+    timestamp: new Date().toISOString(),
+    routes: 'Test route accessible'
+  });
+});
+console.log('✅ [APP] Test route /api/test-server registered');
+
+// Add a manual test route to verify manual registration works
+app.get('/api/manual-test', (req, res) => {
+  console.log('🔧 [TEST] Manual test route called');
+  res.json({ 
+    message: 'Manual route registration works!', 
+    timestamp: new Date().toISOString(),
+    method: 'Manual registration'
+  });
+});
+console.log('✅ [APP] Manual test route /api/manual-test registered');
 
 // Handle OPTIONS preflight requests BEFORE any other middleware
 app.options('*', cors(corsOptions));
@@ -400,16 +429,119 @@ app.use(async (req, res, next) => {
   }
 });
 
-// Routers for all collections
-const collections = [
-  'broadcastMessages', 'chat_messages', 'controlOutages', 'devices', 'districts', 'feeders',
-  'loadMonitoring', 'music_files', 'op5Faults', 'overheadLineInspections', 'permissions', 'regions',
-  'securityEvents', 'sms_logs', 'staffIds', 'substationInspections', 'system', 'userLogs',
-  'users', 'vitAssets', 'vitInspections', 'roles', 'features'
-];
+// Apply auto-feature discovery middleware FIRST
+console.log('🔧 [APP] Applying auto-feature discovery middleware...');
+app.use(autoFeatureDiscovery.middleware());
+console.log('✅ [APP] Auto-feature discovery middleware applied successfully');
 
-collections.forEach(col => {
-  app.use(`/api/${col}`, require(`./routes/${col}`));
+// AUTOMATIC ROUTE REGISTRATION - No more manual work!
+const fs = require('fs');
+const path = require('path');
+
+async function autoRegisterRoutes() {
+  try {
+    console.log('🚀 [AUTO-ROUTES] Starting automatic route registration...');
+    
+    const routesDir = path.join(__dirname, 'routes');
+    console.log('📁 [AUTO-ROUTES] Routes directory:', routesDir);
+    
+    // Check if routes directory exists
+    if (!fs.existsSync(routesDir)) {
+      console.error('❌ [AUTO-ROUTES] Routes directory does not exist:', routesDir);
+      return;
+    }
+    
+    const routeFiles = fs.readdirSync(routesDir)
+      .filter(file => file.endsWith('.js') && file !== 'index.js')
+      .map(file => file.replace('.js', ''));
+    
+    console.log('📋 [AUTO-ROUTES] Discovered route files:', routeFiles);
+    console.log('📊 [AUTO-ROUTES] Total routes to register:', routeFiles.length);
+    
+    let successCount = 0;
+    let errorCount = 0;
+    
+    // Register each route automatically
+    for (const routeName of routeFiles) {
+      try {
+        console.log(`🔧 [AUTO-ROUTES] Processing route: ${routeName}`);
+        
+        const routePath = `./routes/${routeName}`;
+        console.log(`📂 [AUTO-ROUTES] Route path: ${routePath}`);
+        
+        // Check if route file exists
+        if (!fs.existsSync(path.join(__dirname, 'routes', `${routeName}.js`))) {
+          console.error(`❌ [AUTO-ROUTES] Route file not found: ${routeName}.js`);
+          errorCount++;
+          continue;
+        }
+        
+        const routeModule = require(routePath);
+        console.log(`✅ [AUTO-ROUTES] Route module loaded successfully: ${routeName}`);
+        
+        // Check if routeModule is a valid Express router
+        if (!routeModule || typeof routeModule !== 'function') {
+          console.error(`❌ [AUTO-ROUTES] Invalid route module for ${routeName}:`, typeof routeModule);
+          errorCount++;
+          continue;
+        }
+        
+        // Register the route
+        app.use(`/api/${routeName}`, routeModule);
+        
+        console.log(`✅ [AUTO-ROUTES] Successfully registered route: /api/${routeName}`);
+        successCount++;
+        
+      } catch (error) {
+        console.error(`❌ [AUTO-ROUTES] Failed to register route ${routeName}:`, error.message);
+        console.error(`🔍 [AUTO-ROUTES] Error details:`, error.stack);
+        errorCount++;
+      }
+    }
+    
+    console.log('📊 [AUTO-ROUTES] Route registration summary:');
+    console.log(`  ✅ Successfully registered: ${successCount} routes`);
+    console.log(`  ❌ Failed to register: ${errorCount} routes`);
+    console.log(`  📋 Total processed: ${routeFiles.length} routes`);
+    
+    if (errorCount > 0) {
+      console.warn('⚠️ [AUTO-ROUTES] Some routes failed to register. Check the logs above for details.');
+    }
+    
+    console.log('✅ [AUTO-ROUTES] Auto-route registration completed!');
+    
+    // Log all registered routes for verification
+    console.log('🔍 [AUTO-ROUTES] Verifying registered routes...');
+    const registeredRoutes = [];
+    app._router.stack.forEach((middleware, index) => {
+      if (middleware.route) {
+        // Routes registered directly on the app
+        registeredRoutes.push(`${Object.keys(middleware.route.methods).join(',').toUpperCase()} ${middleware.route.path}`);
+      } else if (middleware.name === 'router') {
+        // Router middleware - try to get the actual path
+        if (middleware.regexp) {
+          const routePath = middleware.regexp.toString().replace(/\\\//g, '/').replace(/[^/]/g, '');
+          registeredRoutes.push(`ROUTER ${index}: ${routePath}`);
+        } else {
+          registeredRoutes.push(`ROUTER ${index}: <unknown path>`);
+        }
+      }
+    });
+    
+    console.log('📋 [AUTO-ROUTES] Currently registered routes:', registeredRoutes);
+    
+  } catch (error) {
+    console.error('❌ [AUTO-ROUTES] Critical error in auto-route registration:', error);
+    console.error('🔍 [AUTO-ROUTES] Error stack:', error.stack);
+  }
+}
+
+// Run auto-route registration
+console.log('🚀 [APP] Starting auto-route registration...');
+autoRegisterRoutes().then(() => {
+  console.log('✅ [APP] Auto-route registration promise resolved');
+}).catch((error) => {
+  console.error('❌ [APP] Auto-route registration promise rejected:', error);
 });
 
 // Production obfuscated endpoint mappings
@@ -431,6 +563,7 @@ if (process.env.NODE_ENV === 'production') {
   app.use('/api/logs', require('./routes/userLogs'));
   app.use('/api/core', require('./routes/system'));
   app.use('/api/access', require('./routes/permissions'));
+  app.use('/api/permissions', require('./routes/permissions'));
   app.use('/api/broadcasts', require('./routes/broadcastMessages'));
   app.use('/api/messages', require('./routes/chat_messages'));
   app.use('/api/equipment', require('./routes/devices'));
@@ -603,8 +736,12 @@ const startupTime = Date.now();
 server.listen(PORT, () => {
   const startupDuration = Date.now() - startupTime;
   
+  console.log('🚀 [SERVER] HTTP server started successfully');
+  console.log(`🔧 [SERVER] Server listening on port: ${PORT}`);
+  console.log(`⏱️ [SERVER] Startup duration: ${startupDuration}ms`);
+  
   // Debug: Show all registered routes
-  console.log('🔧 [APP] Registered API routes:');
+  console.log('🔧 [SERVER] Registered API routes:');
   app._router.stack.forEach((middleware, index) => {
     if (middleware.route) {
       // Routes registered directly on the app
@@ -615,7 +752,7 @@ server.listen(PORT, () => {
         const routePath = middleware.regexp.toString().replace(/\\\//g, '/').replace(/[^/]/g, '');
         console.log(`  📍 ROUTER ${index}: ${routePath}`);
       } else {
-        console.log(`  �� ROUTER ${index}: <unknown path>`);
+        console.log(`  📍 ROUTER ${index}: <unknown path>`);
       }
     }
   });

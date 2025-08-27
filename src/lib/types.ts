@@ -589,3 +589,65 @@ export interface AnalyticsData {
   createdAt: string;
   updatedAt: string;
 }
+
+export interface SubstationStatus {
+  id: string;
+  originalOfflineId?: string;
+  createdAt: string;
+  updatedAt: string;
+  
+  // Offline properties
+  isOffline?: boolean;
+  offlineId?: string;
+  syncStatus?: 'pending' | 'syncing' | 'synced' | 'failed';
+  
+  // Basic Information
+  date: string;
+  time: string;
+  region: string;
+  district: string;
+  latitude: number;
+  longitude: number;
+  location?: string;
+  status: "pending" | "in-progress" | "completed" | "rejected";
+  inspector: {
+    id: string;
+    name: string;
+    email: string;
+    phone?: string;
+  };
+  
+  // Substation Information
+  substationNumber: string;
+  substationName: string;
+  rating: string;
+  transformerType: "PMT" | "GMT";
+  
+  // Transformer Conditions
+  transformerConditions: {
+    namePlate: boolean;
+    oilLeakage: "yes" | "no";
+    bushing: "broken" | "cracked" | "leaking_oil" | "intact";
+    notes: string;
+  };
+  
+  // Fuse Conditions
+  fuseConditions: {
+    fuseType: "linked" | "fuses";
+    fuseHolder: "loose" | "intact" | "burnt";
+    notes: string;
+  };
+  
+  // Earthing Conditions
+  earthingConditions: {
+    earthingStatus: "cut" | "intact";
+    notes: string;
+  };
+  
+  // General Notes
+  generalNotes: string;
+  
+  // Photos
+  images: string[];
+  afterImages: string[];
+}

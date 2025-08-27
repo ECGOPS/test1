@@ -456,7 +456,7 @@ export default function EditInspectionPage() {
                       disabled={user?.role === "district_engineer" || user?.role === "technician" || user?.role === "district_manager" || !formData.region}
                     >
                       <SelectTrigger id="district" className={user?.role === "district_engineer" || user?.role === "district_manager" ? "bg-muted" : ""}>
-                        <SelectValue placeholder="Select district" />
+                        <SelectValue placeholder="Select district/section" />
                       </SelectTrigger>
                       <SelectContent>
                         {filteredDistricts.map(district => (

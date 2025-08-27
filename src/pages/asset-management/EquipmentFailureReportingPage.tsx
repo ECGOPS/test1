@@ -412,17 +412,17 @@ export default function EquipmentFailureReportingPage() {
             
             {(user?.role === 'global_engineer' || user?.role === 'system_admin') && (
               <div className="space-y-2">
-                <Label>District</Label>
+                <Label>District/Section</Label>
                 <Select
                   value={selectedDistrict || 'all'}
                   onValueChange={setSelectedDistrict}
                   disabled={districtsLoading || regionsLoading}
                 >
                   <SelectTrigger>
-                    <SelectValue placeholder={districtsLoading || regionsLoading ? "Loading districts..." : "All Districts"} />
+                    <SelectValue placeholder={districtsLoading || regionsLoading ? "Loading districts/sections..." : "All Districts/Sections"} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">All Districts</SelectItem>
+                    <SelectItem value="all">All Districts/Sections</SelectItem>
                     {districts?.filter(d => {
                       if (!selectedRegion || selectedRegion === 'all') return true;
                       const region = regions?.find(r => r.name === selectedRegion);
@@ -690,8 +690,8 @@ export default function EquipmentFailureReportingPage() {
                         <p className="text-sm text-muted-foreground">{selectedReport.region}</p>
                       </div>
                       <div>
-                        <Label className="text-sm font-medium">District</Label>
-                        <p className="text-sm text-muted-foreground">{selectedReport.district}</p>
+                                        <Label className="text-sm font-medium">District/Section</Label>
+                <p className="text-sm text-muted-foreground">{selectedReport.district}</p>
                       </div>
                       <div>
                         <Label className="text-sm font-medium">Equipment Name</Label>

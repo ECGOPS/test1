@@ -13,7 +13,7 @@ interface AccessControlWrapperProps {
   districtId?: string;
   assetId?: string;
   inspectionId?: string;
-  type?: 'asset' | 'inspection' | 'district_population' | 'analytics_dashboard' | 'analytics_page' | 'reliability_metrics' | 'performance_reports' | 'control_system_analytics';
+  type?: 'asset' | 'inspection' | 'district_population' | 'analytics_dashboard' | 'analytics' | 'reliability_metrics' | 'performance_reports' | 'control_system_analytics';
 }
 
 export function AccessControlWrapper({

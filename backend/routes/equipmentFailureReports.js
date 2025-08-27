@@ -1,6 +1,7 @@
 const express = require('express');
 const { CosmosClient } = require('@azure/cosmos');
 const { requireRole } = require('../roles');
+const dynamicPermissions = require('../middleware/dynamicPermissions');
 
 const router = express.Router();
 const endpoint = process.env.COSMOS_DB_ENDPOINT;
@@ -12,7 +13,7 @@ const database = client.database(databaseId);
 const container = database.container(containerId);
 
 // GET all equipment failure reports with role-based filtering
-router.get('/', requireRole(['technician', 'district_engineer', 'district_manager', 'regional_engineer', 'project_engineer', 'regional_general_manager', 'global_engineer', 'system_admin']), async (req, res) => {
+router.get('/', dynamicPermissions.requireAccess('equipment_failure_reporting'), async (req, res) => {
   try {
     console.log('[EquipmentFailureReports] Request received:', {
       method: req.method,
@@ -149,7 +150,7 @@ router.get('/', requireRole(['technician', 'district_engineer', 'district_manage
 });
 
 // GET single equipment failure report by ID
-router.get('/:id', requireRole(['technician', 'district_engineer', 'district_manager', 'regional_engineer', 'project_engineer', 'regional_general_manager', 'global_engineer', 'system_admin']), async (req, res) => {
+router.get('/:id', dynamicPermissions.requireAccess('equipment_failure_reporting'), async (req, res) => {
   try {
     const { id } = req.params;
     console.log('[EquipmentFailureReports] Get by ID request:', { id, user: req.user });
@@ -185,7 +186,7 @@ router.get('/:id', requireRole(['technician', 'district_engineer', 'district_man
 });
 
 // POST new equipment failure report
-router.post('/', requireRole(['technician', 'district_engineer', 'district_manager', 'regional_engineer', 'project_engineer', 'regional_general_manager', 'global_engineer', 'system_admin']), async (req, res) => {
+router.post('/', dynamicPermissions.requireCreate('equipment_failure_reporting'), async (req, res) => {
   try {
     console.log('[EquipmentFailureReports] Create request:', {
       body: req.body,
@@ -243,7 +244,7 @@ router.post('/', requireRole(['technician', 'district_engineer', 'district_manag
 });
 
 // PUT update equipment failure report
-router.put('/:id', requireRole(['district_engineer', 'district_manager', 'regional_engineer', 'project_engineer', 'regional_general_manager', 'global_engineer', 'system_admin']), async (req, res) => {
+router.put('/:id', dynamicPermissions.requireUpdate('equipment_failure_reporting'), async (req, res) => {
   try {
     const { id } = req.params;
     console.log('[EquipmentFailureReports] Update request:', { id, body: req.body, user: req.user });
@@ -294,7 +295,7 @@ router.put('/:id', requireRole(['district_engineer', 'district_manager', 'region
 });
 
 // DELETE equipment failure report
-router.delete('/:id', requireRole(['district_engineer', 'regional_engineer', 'project_engineer', 'regional_general_manager', 'global_engineer', 'system_admin']), async (req, res) => {
+router.delete('/:id', dynamicPermissions.requireDelete('equipment_failure_reporting'), async (req, res) => {
   try {
     const { id } = req.params;
     console.log('[EquipmentFailureReports] Delete request:', { id, user: req.user });

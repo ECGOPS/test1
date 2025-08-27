@@ -28,7 +28,12 @@ export interface DynamicFeature {
   displayName: string;
   description: string;
   category: string;
-  permissions: string[];
+  permissions: {
+    access: string[];
+    create: string[];
+    update: string[];
+    delete: string[];
+  };
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -64,7 +69,8 @@ export class DynamicRoleService {
     }
 
     try {
-      const roles = await apiRequest('/api/roles', { method: 'GET' });
+      // Use public endpoint that any authenticated user can access
+      const roles = await apiRequest('/api/roles/public', { method: 'GET' });
       this.rolesCache = roles;
       this.lastFetch = Date.now();
       return roles;
@@ -344,7 +350,12 @@ export class DynamicRoleService {
           displayName: 'Asset Management',
           description: 'Manage system assets and equipment',
           category: 'asset_management',
-          permissions: ['create', 'read', 'update', 'delete'],
+          permissions: {
+            access: ['read', 'update'],
+            create: ['create'],
+            update: ['update'],
+            delete: ['delete']
+          },
           isActive: true
         },
         {
@@ -352,7 +363,12 @@ export class DynamicRoleService {
           displayName: 'User Logs',
           description: 'View and manage user activity logs',
           category: 'system',
-          permissions: ['read', 'delete'],
+          permissions: {
+            access: ['read'],
+            create: [],
+            update: [],
+            delete: ['delete']
+          },
           isActive: true
         },
         // Add more existing features here

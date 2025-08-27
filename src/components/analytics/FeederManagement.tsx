@@ -682,7 +682,7 @@ export function FeederManagement() {
                       disabled={user?.role === 'district_engineer' || user?.role === 'district_manager'}
                     >
                       <SelectTrigger className="col-span-3">
-                        <SelectValue placeholder="Select district" />
+                        <SelectValue placeholder="Select district/section" />
                       </SelectTrigger>
                       <SelectContent>
                         {districts

@@ -85,7 +85,12 @@ export default function RoleManagementPage() {
     displayName: '',
     description: '',
     category: '',
-    permissions: [] as string[],
+    permissions: {
+      access: [] as string[],
+      create: [] as string[],
+      update: [] as string[],
+      delete: [] as string[]
+    },
     isActive: true
   });
   
@@ -293,12 +298,27 @@ export default function RoleManagementPage() {
   const openFeatureDialog = (feature?: DynamicFeature) => {
     if (feature) {
       setEditingFeature(feature);
+      // Ensure permissions object has the correct structure
+      const safePermissions = feature.permissions && typeof feature.permissions === 'object' 
+        ? {
+            access: Array.isArray(feature.permissions.access) ? feature.permissions.access : [],
+            create: Array.isArray(feature.permissions.create) ? feature.permissions.create : [],
+            update: Array.isArray(feature.permissions.update) ? feature.permissions.update : [],
+            delete: Array.isArray(feature.permissions.delete) ? feature.permissions.delete : []
+          }
+        : {
+            access: [] as string[],
+            create: [] as string[],
+            update: [] as string[],
+            delete: [] as string[]
+          };
+      
       setFeatureForm({
         name: feature.name,
         displayName: feature.displayName,
         description: feature.description,
         category: feature.category,
-        permissions: feature.permissions || [],
+        permissions: safePermissions,
         isActive: feature.isActive
       });
     } else {
@@ -328,7 +348,12 @@ export default function RoleManagementPage() {
       displayName: '',
       description: '',
       category: '',
-      permissions: [],
+      permissions: {
+        access: [] as string[],
+        create: [] as string[],
+        update: [] as string[],
+        delete: [] as string[]
+      },
       isActive: true
     });
   };
@@ -342,12 +367,35 @@ export default function RoleManagementPage() {
           : [...prev.permissions, permission]
       }));
     } else {
-      setFeatureForm(prev => ({
-        ...prev,
-        permissions: prev.permissions.includes(permission)
-          ? prev.permissions.filter(p => p !== permission)
-          : [...prev.permissions, permission]
-      }));
+      // For features, we need to handle the new permissions structure
+      // This function is called when toggling feature permissions
+      // We'll add the permission to the access array by default
+      setFeatureForm(prev => {
+        // Ensure permissions object has the correct structure
+        const safePermissions = prev.permissions && typeof prev.permissions === 'object'
+          ? {
+              access: Array.isArray(prev.permissions.access) ? prev.permissions.access : [],
+              create: Array.isArray(prev.permissions.create) ? prev.permissions.create : [],
+              update: Array.isArray(prev.permissions.update) ? prev.permissions.update : [],
+              delete: Array.isArray(prev.permissions.delete) ? prev.permissions.delete : []
+            }
+          : {
+              access: [] as string[],
+              create: [] as string[],
+              update: [] as string[],
+              delete: [] as string[]
+            };
+        
+        return {
+          ...prev,
+          permissions: {
+            ...safePermissions,
+            access: safePermissions.access.includes(permission)
+              ? safePermissions.access.filter(p => p !== permission)
+              : [...safePermissions.access, permission]
+          }
+        };
+      });
     }
   };
   
@@ -579,108 +627,108 @@ export default function RoleManagementPage() {
                   <>
                     {/* Desktop Table View */}
                     <div className="hidden lg:block">
-                      <ScrollArea className="h-[600px]">
-                        <Table>
-                          <TableHeader>
-                            <TableRow>
-                              <TableHead>Role Name</TableHead>
-                              <TableHead>Display Name</TableHead>
-                              <TableHead>Priority</TableHead>
-                              <TableHead>Access Level</TableHead>
-                              <TableHead>Permissions</TableHead>
-                              <TableHead>Status</TableHead>
-                              <TableHead>Actions</TableHead>
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {roles.filter(role => role && role.id && role.name).map((role) => (
-                              <TableRow key={role.id}>
-                                <TableCell className="font-mono text-sm">{role.name}</TableCell>
-                                <TableCell className="font-medium">{role.displayName || 'N/A'}</TableCell>
-                                <TableCell>
-                                  <Badge variant="outline">{role.priority || 'N/A'}</Badge>
-                                </TableCell>
-                                <TableCell>
-                                  <div className="space-y-1">
-                                    <Badge variant="outline" className="capitalize">
-                                      {role.accessLevel || 'global'}
-                                    </Badge>
-                                    {role.accessLevel === 'regional' && role.allowedRegions && role.allowedRegions.length > 0 && (
-                                      <div className="text-xs text-gray-600">
-                                        Regions: {role.allowedRegions.length}
-                                      </div>
-                                    )}
-                                    {role.accessLevel === 'district' && role.allowedDistricts && role.allowedDistricts.length > 0 && (
-                                      <div className="text-xs text-gray-600">
-                                        Districts: {role.allowedDistricts.length}
-                                      </div>
-                                    )}
+                  <ScrollArea className="h-[600px]">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Role Name</TableHead>
+                          <TableHead>Display Name</TableHead>
+                          <TableHead>Priority</TableHead>
+                          <TableHead>Access Level</TableHead>
+                          <TableHead>Permissions</TableHead>
+                          <TableHead>Status</TableHead>
+                          <TableHead>Actions</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {roles.filter(role => role && role.id && role.name).map((role) => (
+                          <TableRow key={role.id}>
+                            <TableCell className="font-mono text-sm">{role.name}</TableCell>
+                            <TableCell className="font-medium">{role.displayName || 'N/A'}</TableCell>
+                            <TableCell>
+                              <Badge variant="outline">{role.priority || 'N/A'}</Badge>
+                            </TableCell>
+                            <TableCell>
+                              <div className="space-y-1">
+                                <Badge variant="outline" className="capitalize">
+                                  {role.accessLevel || 'global'}
+                                </Badge>
+                                {role.accessLevel === 'regional' && role.allowedRegions && role.allowedRegions.length > 0 && (
+                                  <div className="text-xs text-gray-600">
+                                    Regions: {role.allowedRegions.length}
                                   </div>
-                                </TableCell>
-                                <TableCell>
-                                  <div className="flex flex-wrap gap-1">
-                                    {(role.permissions || role.assignedFeatures || []).slice(0, 3).map((perm) => (
-                                      <Badge key={perm} variant="secondary" className="text-xs">
-                                        {perm}
-                                      </Badge>
-                                    ))}
-                                    {(role.permissions || role.assignedFeatures || []).length > 3 && (
-                                      <Badge variant="outline" className="text-xs">
-                                        +{(role.permissions || role.assignedFeatures || []).length - 3} more
-                                      </Badge>
-                                    )}
+                                )}
+                                {role.accessLevel === 'district' && role.allowedDistricts && role.allowedDistricts.length > 0 && (
+                                  <div className="text-xs text-gray-600">
+                                    Districts: {role.allowedDistricts.length}
                                   </div>
-                                </TableCell>
-                                <TableCell>
-                                  <Badge variant={role.isActive ? "default" : "secondary"}>
-                                    {role.isActive ? "Active" : "Inactive"}
+                                )}
+                              </div>
+                            </TableCell>
+                            <TableCell>
+                              <div className="flex flex-wrap gap-1">
+                                {(role.permissions || role.assignedFeatures || []).slice(0, 3).map((perm) => (
+                                  <Badge key={perm} variant="secondary" className="text-xs">
+                                    {perm}
                                   </Badge>
-                                </TableCell>
-                                <TableCell>
-                                  <div className="flex space-x-2">
+                                ))}
+                                {(role.permissions || role.assignedFeatures || []).length > 3 && (
+                                  <Badge variant="outline" className="text-xs">
+                                    +{(role.permissions || role.assignedFeatures || []).length - 3} more
+                                  </Badge>
+                                )}
+                              </div>
+                            </TableCell>
+                            <TableCell>
+                              <Badge variant={role.isActive ? "default" : "secondary"}>
+                                {role.isActive ? "Active" : "Inactive"}
+                              </Badge>
+                            </TableCell>
+                            <TableCell>
+                              <div className="flex space-x-2">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => openRoleDialog(role)}
+                                  disabled={!canManageRoles}
+                                >
+                                  <Edit className="h-3 w-3" />
+                                </Button>
+                                <AlertDialog>
+                                  <AlertDialogTrigger asChild>
                                     <Button
                                       size="sm"
-                                      variant="outline"
-                                      onClick={() => openRoleDialog(role)}
-                                      disabled={!canManageRoles}
+                                      variant="destructive"
+                                      disabled={!canManageRoles || role.name === 'system_admin'}
                                     >
-                                      <Edit className="h-3 w-3" />
+                                      <Trash2 className="h-3 w-3" />
                                     </Button>
-                                    <AlertDialog>
-                                      <AlertDialogTrigger asChild>
-                                        <Button
-                                          size="sm"
-                                          variant="destructive"
-                                          disabled={!canManageRoles || role.name === 'system_admin'}
-                                        >
-                                          <Trash2 className="h-3 w-3" />
-                                        </Button>
-                                      </AlertDialogTrigger>
-                                      <AlertDialogContent>
-                                        <AlertDialogHeader>
-                                          <AlertDialogTitle>Delete Role</AlertDialogTitle>
-                                          <AlertDialogDescription>
-                                            Are you sure you want to delete the role "{role.displayName || 'Unknown'}"? This action cannot be undone.
-                                          </AlertDialogDescription>
-                                        </AlertDialogHeader>
-                                        <AlertDialogFooter>
-                                          <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                          <AlertDialogAction
-                                            onClick={() => handleDeleteRole(role.id)}
-                                            className="bg-red-600 hover:bg-red-700"
-                                          >
-                                            Delete
-                                          </AlertDialogAction>
-                                        </AlertDialogFooter>
-                                      </AlertDialogContent>
-                                    </AlertDialog>
-                                  </div>
-                                </TableCell>
-                              </TableRow>
-                            ))}
-                          </TableBody>
-                        </Table>
-                      </ScrollArea>
+                                  </AlertDialogTrigger>
+                                  <AlertDialogContent>
+                                    <AlertDialogHeader>
+                                      <AlertDialogTitle>Delete Role</AlertDialogTitle>
+                                      <AlertDialogDescription>
+                                        Are you sure you want to delete the role "{role.displayName || 'Unknown'}"? This action cannot be undone.
+                                      </AlertDialogDescription>
+                                    </AlertDialogHeader>
+                                    <AlertDialogFooter>
+                                      <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                      <AlertDialogAction
+                                        onClick={() => handleDeleteRole(role.id)}
+                                        className="bg-red-600 hover:bg-red-700"
+                                      >
+                                        Delete
+                                      </AlertDialogAction>
+                                    </AlertDialogFooter>
+                                  </AlertDialogContent>
+                                </AlertDialog>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </ScrollArea>
                     </div>
 
                     {/* Mobile Card View */}
@@ -805,90 +853,94 @@ export default function RoleManagementPage() {
                   <>
                     {/* Desktop Table View */}
                     <div className="hidden lg:block">
-                      <ScrollArea className="h-[600px]">
-                        <Table>
-                          <TableHeader>
-                            <TableRow>
-                              <TableHead>Feature Name</TableHead>
-                              <TableHead>Display Name</TableHead>
-                              <TableHead>Category</TableHead>
-                              <TableHead>Permissions</TableHead>
-                              <TableHead>Status</TableHead>
-                              <TableHead>Actions</TableHead>
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {features.filter(feature => feature && feature.id && feature.name).map((feature) => (
-                              <TableRow key={feature.id}>
-                                <TableCell className="font-mono text-sm">{feature.name}</TableCell>
-                                <TableCell className="font-medium">{feature.displayName || 'N/A'}</TableCell>
-                                <TableCell>
-                                  <Badge variant="outline">{feature.category || 'N/A'}</Badge>
-                                </TableCell>
-                                <TableCell>
-                                  <div className="flex flex-wrap gap-1">
-                                    {(feature.permissions || []).slice(0, 3).map((perm) => (
-                                      <Badge key={perm} variant="secondary" className="text-xs">
-                                        {perm}
+                  <ScrollArea className="h-[600px]">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Feature Name</TableHead>
+                          <TableHead>Display Name</TableHead>
+                          <TableHead>Category</TableHead>
+                          <TableHead>Permissions</TableHead>
+                          <TableHead>Status</TableHead>
+                          <TableHead>Actions</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {features.filter(feature => feature && feature.id && feature.name).map((feature) => (
+                          <TableRow key={feature.id}>
+                            <TableCell className="font-mono text-sm">{feature.name}</TableCell>
+                            <TableCell className="font-medium">{feature.displayName || 'N/A'}</TableCell>
+                            <TableCell>
+                              <Badge variant="outline">{feature.category || 'N/A'}</Badge>
+                            </TableCell>
+                            <TableCell>
+                              <div className="flex flex-wrap gap-1">
+                                {feature.permissions && (
+                                  <>
+                                    {Object.entries(feature.permissions).slice(0, 3).map(([permType, roles]) => (
+                                      <Badge key={permType} variant="secondary" className="text-xs">
+                                        {permType}: {roles.length}
                                       </Badge>
                                     ))}
-                                    {(feature.permissions || []).length > 3 && (
+                                    {Object.keys(feature.permissions).length > 3 && (
                                       <Badge variant="outline" className="text-xs">
-                                        +{(feature.permissions || []).length - 3} more
+                                        +{Object.keys(feature.permissions).length - 3} more
                                       </Badge>
                                     )}
-                                  </div>
-                                </TableCell>
-                                <TableCell>
-                                  <Badge variant={feature.isActive ? "default" : "secondary"}>
-                                    {feature.isActive ? "Active" : "Inactive"}
-                                  </Badge>
-                                </TableCell>
-                                <TableCell>
-                                  <div className="flex space-x-2">
+                                  </>
+                                )}
+                              </div>
+                            </TableCell>
+                            <TableCell>
+                              <Badge variant={feature.isActive ? "default" : "secondary"}>
+                                {feature.isActive ? "Active" : "Inactive"}
+                              </Badge>
+                            </TableCell>
+                            <TableCell>
+                              <div className="flex space-x-2">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => openFeatureDialog(feature)}
+                                  disabled={!canManageFeatures}
+                                >
+                                  <Edit className="h-3 w-3" />
+                                </Button>
+                                <AlertDialog>
+                                  <AlertDialogTrigger asChild>
                                     <Button
                                       size="sm"
-                                      variant="outline"
-                                      onClick={() => openFeatureDialog(feature)}
+                                      variant="destructive"
                                       disabled={!canManageFeatures}
                                     >
-                                      <Edit className="h-3 w-3" />
+                                      <Trash2 className="h-3 w-3" />
                                     </Button>
-                                    <AlertDialog>
-                                      <AlertDialogTrigger asChild>
-                                        <Button
-                                          size="sm"
-                                          variant="destructive"
-                                          disabled={!canManageFeatures}
-                                        >
-                                          <Trash2 className="h-3 w-3" />
-                                        </Button>
-                                      </AlertDialogTrigger>
-                                      <AlertDialogContent>
-                                        <AlertDialogHeader>
-                                          <AlertDialogTitle>Delete Feature</AlertDialogTitle>
-                                          <AlertDialogDescription>
-                                            Are you sure you want to delete the feature "{feature.displayName || 'Unknown'}"? This action cannot be undone.
-                                          </AlertDialogDescription>
-                                        </AlertDialogHeader>
-                                        <AlertDialogFooter>
-                                          <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                          <AlertDialogAction
-                                            onClick={() => handleDeleteFeature(feature.id)}
-                                            className="bg-red-600 hover:bg-red-700"
-                                          >
-                                            Delete
-                                          </AlertDialogAction>
-                                        </AlertDialogFooter>
-                                      </AlertDialogContent>
-                                    </AlertDialog>
-                                  </div>
-                                </TableCell>
-                              </TableRow>
-                            ))}
-                          </TableBody>
-                        </Table>
-                      </ScrollArea>
+                                  </AlertDialogTrigger>
+                                  <AlertDialogContent>
+                                    <AlertDialogHeader>
+                                      <AlertDialogTitle>Delete Feature</AlertDialogTitle>
+                                      <AlertDialogDescription>
+                                        Are you sure you want to delete the feature "{feature.displayName || 'Unknown'}"? This action cannot be undone.
+                                      </AlertDialogDescription>
+                                    </AlertDialogHeader>
+                                    <AlertDialogFooter>
+                                      <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                      <AlertDialogAction
+                                        onClick={() => handleDeleteFeature(feature.id)}
+                                        className="bg-red-600 hover:bg-red-700"
+                                      >
+                                        Delete
+                                      </AlertDialogAction>
+                                    </AlertDialogFooter>
+                                  </AlertDialogContent>
+                                </AlertDialog>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </ScrollArea>
                     </div>
 
                     {/* Mobile Card View */}
@@ -911,15 +963,19 @@ export default function RoleManagementPage() {
                           <div className="space-y-2">
                             <span className="text-xs text-gray-600">Permissions:</span>
                             <div className="flex flex-wrap gap-1">
-                              {(feature.permissions || []).slice(0, 3).map((perm) => (
-                                <Badge key={perm} variant="secondary" className="text-xs">
-                                  {perm}
-                                </Badge>
-                              ))}
-                              {(feature.permissions || []).length > 3 && (
-                                <Badge variant="outline" className="text-xs">
-                                  +{(feature.permissions || []).length - 3} more
-                                </Badge>
+                              {feature.permissions && (
+                                <>
+                                  {Object.entries(feature.permissions).slice(0, 3).map(([permType, roles]) => (
+                                    <Badge key={permType} variant="secondary" className="text-xs">
+                                      {permType}: {roles.length}
+                                    </Badge>
+                                  ))}
+                                  {Object.keys(feature.permissions).length > 3 && (
+                                    <Badge variant="outline" className="text-xs">
+                                      +{Object.keys(feature.permissions).length - 3} more
+                                    </Badge>
+                                  )}
+                                </>
                               )}
                             </div>
                           </div>
@@ -1354,7 +1410,7 @@ export default function RoleManagementPage() {
                       <input
                         type="checkbox"
                         id={`feature-perm-${perm}`}
-                        checked={featureForm.permissions.includes(perm)}
+                        checked={featureForm.permissions?.access?.includes(perm) || false}
                         onChange={() => togglePermission(perm, false)}
                         className="rounded"
                       />

@@ -125,7 +125,7 @@ export function EquipmentFailureReportsTable({
     doc.text('Basic Information', 14, 47);
     const basicInfo = [
       ['Region:', report.region || 'N/A'],
-      ['District:', report.district || 'N/A'],
+      ['District/Section:', report.district || 'N/A'],
       ['Equipment Name:', report.materialEquipmentName || 'N/A'],
       ['Equipment Type:', report.typeOfMaterialEquipment || 'N/A'],
       ['Location:', report.locationOfMaterialEquipment || 'N/A'],
@@ -342,7 +342,7 @@ export function EquipmentFailureReportsTable({
 
     // Add table
     autoTable(doc, {
-      head: [['Date', 'Region', 'District', 'Equipment Name', 'Type', 'Severity', 'Prepared By', 'Photos']],
+      head: [['Date', 'Region', 'District/Section', 'Equipment Name', 'Type', 'Severity', 'Prepared By', 'Photos']],
       body: tableData,
       startY: 40,
       styles: {
@@ -372,7 +372,7 @@ export function EquipmentFailureReportsTable({
     const headers = [
       'Date',
       'Region',
-      'District',
+      'District/Section',
       'Material/Equipment Name',
       'Type of Material/Equipment',
       'Location',
@@ -504,7 +504,7 @@ export function EquipmentFailureReportsTable({
             <TableRow>
               <TableHead>Date</TableHead>
               <TableHead>Region</TableHead>
-              <TableHead>District</TableHead>
+              <TableHead>District/Section</TableHead>
               <TableHead>Equipment Name</TableHead>
               <TableHead>Type</TableHead>
               <TableHead>Location</TableHead>

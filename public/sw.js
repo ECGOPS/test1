@@ -1,6 +1,6 @@
-const CACHE_NAME = 'ecg-nms-cache-v5';
-const STATIC_CACHE = 'ecg-nms-static-v5';
-const DYNAMIC_CACHE = 'ecg-nms-dynamic-v5';
+const CACHE_NAME = 'ecg-nms-cache-v6';
+const STATIC_CACHE = 'ecg-nms-static-v6';
+const DYNAMIC_CACHE = 'ecg-nms-dynamic-v6';
 
 // IMPORTANT: Photo serve endpoints (/api/photos/serve/*) are treated as IMAGE requests,
 // not API requests, to ensure proper caching and offline handling.
@@ -142,8 +142,12 @@ self.addEventListener('fetch', (event) => {
   } else if (url.pathname.startsWith('/api/photos/serve/')) {
     // Photo serve endpoints - treat as images, not API calls
     event.respondWith(handleImages(request));
+  } else if (url.pathname.startsWith('/api/roles') || url.pathname.startsWith('/api/features')) {
+    // Critical API endpoints - always pass through without service worker interference
+    console.log('[SW] Critical API endpoint, passing through:', url.pathname);
+    event.respondWith(fetch(request));
   } else if (url.pathname.startsWith('/api/')) {
-    // API requests - network first, cache fallback
+    // Other API requests - network first, cache fallback
     event.respondWith(handleAPI(request));
   } else if (url.pathname.startsWith('/src/') || url.pathname.endsWith('.js') || url.pathname.endsWith('.tsx')) {
     // JavaScript files - cache first, network fallback
@@ -216,34 +220,63 @@ async function handleAppShell(request) {
 
 // Handle API requests
 async function handleAPI(request) {
+  console.log('[SW] Handling API request:', request.url, 'Method:', request.method);
+  
   try {
-    // Try network first
-    const networkResponse = await fetch(request);
+    // Try network first with timeout
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000); // 10 second timeout
+    
+    const networkResponse = await fetch(request, {
+      signal: controller.signal
+    });
+    
+    clearTimeout(timeoutId);
+    
     if (networkResponse.ok) {
+      console.log('[SW] API request successful:', request.url, 'Status:', networkResponse.status);
       return networkResponse;
     }
-    throw new Error('API request failed');
-  } catch (error) {
-    console.log('[SW] API request failed, serving offline response:', error);
     
-    // Return appropriate offline response based on API endpoint
-    if (request.url.includes('/api/inspections')) {
+    // If response is not ok but we got a response, return it
+    // Don't treat 4xx/5xx responses as offline - let the app handle them
+    console.log('[SW] API returned non-200 status:', request.url, 'Status:', networkResponse.status);
+    return networkResponse;
+    
+  } catch (error) {
+    // Only treat network errors as offline, not timeout or abort errors
+    if (error.name === 'AbortError') {
+      console.log('[SW] API request timed out, letting it pass through');
+      // Let the request pass through to the network without service worker interference
+      return fetch(request);
+    }
+    
+    if (error.name === 'TypeError' && error.message.includes('Failed to fetch')) {
+      console.log('[SW] Network error, serving offline response:', error);
+      
+      // Return appropriate offline response based on API endpoint
+      if (request.url.includes('/api/inspections')) {
+        return new Response(
+          JSON.stringify({ message: 'Offline mode - data will sync when connection returns' }),
+          { 
+            status: 200, 
+            headers: { 'Content-Type': 'application/json' } 
+          }
+        );
+      }
+      
       return new Response(
-        JSON.stringify({ message: 'Offline mode - data will sync when connection returns' }),
+        JSON.stringify({ error: 'Service unavailable offline' }),
         { 
-          status: 200, 
+          status: 503, 
           headers: { 'Content-Type': 'application/json' } 
         }
       );
     }
     
-    return new Response(
-      JSON.stringify({ error: 'Service unavailable offline' }),
-      { 
-        status: 503, 
-        headers: { 'Content-Type': 'application/json' } 
-      }
-    );
+    // For other errors, let the request pass through
+    console.log('[SW] Unknown error, letting request pass through:', error);
+    return fetch(request);
   }
 }
 

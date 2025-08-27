@@ -189,6 +189,13 @@ export function ControlSystemOutageForm({ defaultRegionId = "", defaultDistrictI
       if (userRegion) {
         setRegionId(userRegion.id);
         console.log("[ControlSystemOutageForm] Set region:", userRegion.id);
+        
+        // Set the first available district in their region as default
+        const userDistricts = districts.filter(d => d.regionId === userRegion.id);
+        if (userDistricts.length > 0) {
+          setDistrictId(userDistricts[0].id);
+          console.log("[ControlSystemOutageForm] Set default district for regional user:", userDistricts[0].id);
+        }
       }
     }
   }, [user, regions, districts]);
@@ -231,7 +238,7 @@ export function ControlSystemOutageForm({ defaultRegionId = "", defaultDistrictI
     
     // Regional engineers, project engineers, and regional general managers can see all districts in their region
     if (user?.role === "regional_engineer" || user?.role === "project_engineer" || user?.role === "regional_general_manager") 
-      return district.regionId === user.regionId;
+      return district.regionId === regionId;
     
     // District engineers, district managers and technicians can only see their assigned district
     if (user?.role === "district_engineer" || user?.role === "district_manager" || user?.role === "technician") 

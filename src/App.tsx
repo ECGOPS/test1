@@ -63,6 +63,7 @@ const FeederOfflineTestPage = lazyLoadRoute(() => import("./pages/test/FeederOff
 const DataDebugPage = lazyLoadRoute(() => import("./pages/test/DataDebugPage"), "Loading data debug page...");
 const VITTestPage = lazyLoadRoute(() => import("./pages/test/VITTestPage"), "Loading VIT test page...");
 const OfflineTestPage = lazyLoadRoute(() => import("./components/test/OfflineTestComponent"), "Loading offline test...");
+const SubstationStatusPage = lazyLoadRoute(() => import("./pages/fault-management/SubstationStatusPage"), "Loading substation status...");
 
 // OfflineStatus component is now imported from @/components/common/OfflineStatus
 
@@ -101,7 +102,7 @@ function App() {
                       } />
 
                       <Route path="/analytics" element={
-                        <ProtectedRoute requiredFeature="analytics_page">
+                        <ProtectedRoute requiredFeature="analytics">
                           <AnalyticsPage />
                         </ProtectedRoute>
                       } />
@@ -253,6 +254,13 @@ function App() {
                       <Route path="/asset-management/equipment-failure-reporting" element={
                         <ProtectedRoute requiredFeature="equipment_failure_reporting">
                           <EquipmentFailureReportingPage />
+                        </ProtectedRoute>
+                      } />
+
+                      {/* Fault Management Routes */}
+                      <Route path="/fault-management/substation-status" element={
+                        <ProtectedRoute requiredFeature="substation_inspection">
+                          <SubstationStatusPage />
                         </ProtectedRoute>
                       } />
 

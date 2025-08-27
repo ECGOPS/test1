@@ -140,7 +140,7 @@ const AnalyticsCharts: React.FC<AnalyticsChartsProps> = ({ filteredFaults }) => 
   // Export functions
   const exportToCSV = () => {
     // Create headers
-    const headers = ['Type', 'Region', 'District', 'Date', 'Status', 'Duration (min)'];
+            const headers = ['Type', 'Region', 'District/Section', 'Date', 'Status', 'Duration (min)'];
     
     // Create data rows
     const dataRows = filteredFaults.map(fault => {

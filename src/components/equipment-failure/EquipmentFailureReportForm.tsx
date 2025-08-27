@@ -198,45 +198,45 @@ export function EquipmentFailureReportForm({
           // Process image with current GPS
           const processedImage = await processImageWithMetadata(
             imageSrc,
-            formData.ghanaPostGPS || 'No GPS',
-            gpsAccuracy
-          );
-          
-          // Add the image to captured images
+          formData.ghanaPostGPS || 'No GPS',
+          gpsAccuracy
+        );
+        
+        // Add the image to captured images
           setCapturedImages(prev => [...prev, processedImage]);
-          
-          stopCamera();
+        
+        stopCamera();
           toast.success('High-quality photo captured successfully!');
 
-          // Get fresh GPS location in the background and update the image
-          if (navigator.geolocation) {
-            navigator.geolocation.getCurrentPosition(
-              (position) => {
-                const { latitude, longitude, accuracy } = position.coords;
-                setGpsAccuracy(accuracy);
-                
-                // Update the last captured image with fresh GPS
-                processImageWithMetadata(
+        // Get fresh GPS location in the background and update the image
+        if (navigator.geolocation) {
+          navigator.geolocation.getCurrentPosition(
+            (position) => {
+              const { latitude, longitude, accuracy } = position.coords;
+              setGpsAccuracy(accuracy);
+              
+              // Update the last captured image with fresh GPS
+              processImageWithMetadata(
                   processedImage,
-                  `${latitude}, ${longitude}`,
-                  accuracy
-                ).then(updatedImage => {
-                  setCapturedImages(prev => 
-                    prev.map((img, index) => 
-                      index === prev.length - 1 ? updatedImage : img
-                    )
-                  );
-                });
-              },
-              (error) => {
-                console.error('Error getting GPS for image:', error);
-              },
-              {
-                enableHighAccuracy: true,
-                timeout: 10000,
-                maximumAge: 0
-              }
-            );
+                `${latitude}, ${longitude}`,
+                accuracy
+              ).then(updatedImage => {
+                setCapturedImages(prev => 
+                  prev.map((img, index) => 
+                    index === prev.length - 1 ? updatedImage : img
+                  )
+                );
+              });
+            },
+            (error) => {
+              console.error('Error getting GPS for image:', error);
+            },
+            {
+              enableHighAccuracy: true,
+              timeout: 10000,
+              maximumAge: 0
+            }
+          );
           }
         } else {
           console.error('Failed to capture image from webcam');
@@ -338,26 +338,26 @@ export function EquipmentFailureReportForm({
               />
             </div>
             <div className="flex justify-center gap-2">
-              <Button
-                type="button"
+            <Button
+              type="button"
                 variant="outline"
                 onClick={() => setIsCapturing(false)}
-              >
+            >
                 Cancel
-              </Button>
-              <Button
-                type="button"
+            </Button>
+            <Button
+              type="button"
                 onClick={captureImage}
                 disabled={!!cameraError}
                 className="bg-blue-600 hover:bg-blue-700 text-white"
-              >
+            >
                 📸 Capture High-Quality Photo
-              </Button>
-            </div>
+            </Button>
+          </div>
             <div className="text-center text-sm text-muted-foreground space-y-1">
               <p>💡 Tip: Hold steady and ensure good lighting for crystal-clear photos</p>
               <p>📱 For best PDF quality: Keep camera steady, use natural light, and avoid shadows</p>
-            </div>
+      </div>
           </div>
         </DialogContent>
       </Dialog>
@@ -609,14 +609,14 @@ export function EquipmentFailureReportForm({
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="district">District *</Label>
+          <Label htmlFor="district">District/Section *</Label>
           <Select
             value={formData.district}
             onValueChange={(value) => handleInputChange('district', value)}
             disabled={user?.role === 'district_engineer' || user?.role === 'district_manager' || user?.role === 'technician'}
           >
             <SelectTrigger>
-              <SelectValue placeholder="Select district" />
+              <SelectValue placeholder="Select district/section" />
             </SelectTrigger>
             <SelectContent>
               {districts?.filter(d => {

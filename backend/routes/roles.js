@@ -17,6 +17,38 @@ if (process.env.NODE_ENV === 'development') {
   console.log('[Roles] Container:', containerId);
 }
 
+// GET all roles - PUBLIC endpoint for permission service (only requires authentication)
+router.get('/public', requireAuth(), async (req, res) => {
+  try {
+    console.log('[Roles] 🔍 PUBLIC GET request received for permission service');
+    console.log('[Roles] 📊 Container ID:', containerId);
+    console.log('[Roles] 🗄️ Database ID:', databaseId);
+    console.log('[Roles] 🔑 Endpoint:', endpoint ? 'Set' : 'Not Set');
+    
+    // Test simple query first
+    console.log('[Roles] 🧪 Testing simple query: SELECT * FROM c');
+    const { resources } = await container.items.query('SELECT * FROM c').fetchAll();
+    
+    console.log('[Roles] ✅ PUBLIC Query successful');
+    console.log('[Roles] 📈 Resources count:', resources.length);
+    console.log('[Roles] 🎯 First resource sample:', resources[0] ? { id: resources[0].id, name: resources[0].name } : 'No resources');
+    
+    res.json(resources);
+  } catch (err) {
+    console.error('[Roles] ❌ PUBLIC Error details:');
+    console.error('[Roles] ❌ Error message:', err.message);
+    console.error('[Roles] ❌ Error stack:', err.stack);
+    console.error('[Roles] ❌ Error code:', err.code);
+    console.error('[Roles] ❌ Error details:', err.details);
+    
+    res.status(500).json({ 
+      error: err.message,
+      details: err.details || 'No additional details',
+      code: err.code || 'Unknown error code'
+    });
+  }
+});
+
 // GET all roles - requires authentication and admin role
 router.get('/', requireAuth(), requireRole(['system_admin', 'global_engineer']), async (req, res) => {
   try {
@@ -115,9 +147,12 @@ router.post('/', requireAuth(), requireRole(['system_admin']), async (req, res) 
         return res.status(400).json({ error: 'Regional roles must specify at least one allowed region' });
       }
     } else if (accessLevel === 'district') {
-      // District roles must have at least one district
-      if (!allowedDistricts || allowedDistricts.length === 0) {
-        return res.status(400).json({ error: 'District roles must specify at least one allowed district' });
+      // District roles can work at district level without specifying exact districts
+      // This allows roles like 'technician' to work in any district they're assigned to
+      if (allowedDistricts && allowedDistricts.length > 0) {
+        console.log('[Roles] District role with specific districts:', allowedDistricts);
+      } else {
+        console.log('[Roles] District role without specific districts - will work in assigned districts');
       }
     } else {
       return res.status(400).json({ error: 'Invalid accessLevel. Must be global, regional, or district' });
@@ -299,10 +334,12 @@ router.put('/:id', requireAuth(), async (req, res) => {
         return res.status(400).json({ error: 'Regional roles must specify at least one allowed region' });
       }
     } else if (updatedRole.accessLevel === 'district') {
-      // District roles must have at least one district
-      if (!updatedRole.allowedDistricts || updatedRole.allowedDistricts.length === 0) {
-        console.log('❌ [Roles] District role missing allowed districts');
-        return res.status(400).json({ error: 'District roles must specify at least one allowed district' });
+      // District roles can work at district level without specifying exact districts
+      // This allows roles like 'technician' to work in any district they're assigned to
+      if (updatedRole.allowedDistricts && updatedRole.allowedDistricts.length > 0) {
+        console.log('✅ [Roles] District role with specific districts:', updatedRole.allowedDistricts);
+      } else {
+        console.log('ℹ️ [Roles] District role without specific districts - will work in assigned districts');
       }
     } else {
       console.log('❌ [Roles] Invalid access level:', updatedRole.accessLevel);
