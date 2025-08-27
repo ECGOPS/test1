@@ -162,7 +162,7 @@ export function SubstationStatusTable({
       // Fuse Conditions
       doc.text('Fuse Conditions', 14, doc.lastAutoTable.finalY + 15);
       const fuseInfo = [
-        ['Fuse Type:', status.fuseConditions?.fuseType || 'N/A'],
+        ['Fuse Status:', status.fuseConditions?.fuseType || 'N/A'],
         ['Fuse Holder:', status.fuseConditions?.fuseHolder || 'N/A'],
         ['Notes:', status.fuseConditions?.notes || 'None'],
       ];
@@ -443,7 +443,7 @@ export function SubstationStatusTable({
       'Transformer Oil Leakage',
       'Transformer Bushing',
       'Transformer Notes',
-      'Fuse Type',
+      'Fuse Status',
       'Fuse Holder',
       'Fuse Notes',
       'Earthing Status',

@@ -24,6 +24,7 @@ import { useNavigate } from "react-router-dom";
 import { processImageWithMetadata, captureImageWithMetadata } from "@/utils/imageUtils";
 import { PhotoService } from "@/services/PhotoService";
 import { OfflineBadge } from '@/components/common/OfflineBadge';
+import { PhotoCapture } from '@/components/common/PhotoCapture';
 
 interface SubstationStatusFormProps {
   substationStatus?: SubstationStatus | null;
@@ -99,20 +100,24 @@ export function SubstationStatusForm({ substationStatus, onSubmit, onCancel }: S
       substationName: substationStatus?.substationName || "",
       rating: substationStatus?.rating || "",
       transformerType: substationStatus?.transformerType || "PMT",
-      transformerConditions: {
-        namePlate: substationStatus?.transformerConditions?.namePlate || false,
-        oilLeakage: substationStatus?.transformerConditions?.oilLeakage || "no",
-        bushing: substationStatus?.transformerConditions?.bushing || "intact",
-        notes: substationStatus?.transformerConditions?.notes || ""
-      },
-      fuseConditions: {
-        fuseType: substationStatus?.fuseConditions?.fuseType || "linked",
+             transformerConditions: {
+         namePlate: substationStatus?.transformerConditions?.namePlate || false,
+         oilLeakage: substationStatus?.transformerConditions?.oilLeakage || "no",
+         bushing: substationStatus?.transformerConditions?.bushing || "intact",
+         notes: substationStatus?.transformerConditions?.notes || "",
+         photos: substationStatus?.transformerConditions?.photos || [],
+         namePlatePhotos: substationStatus?.transformerConditions?.namePlatePhotos || []
+       },
+             fuseConditions: {
+         fuseType: substationStatus?.fuseConditions?.fuseType || "intact",
         fuseHolder: substationStatus?.fuseConditions?.fuseHolder || "intact",
-        notes: substationStatus?.fuseConditions?.notes || ""
+        notes: substationStatus?.fuseConditions?.notes || "",
+        photos: substationStatus?.fuseConditions?.photos || []
       },
       earthingConditions: {
         earthingStatus: substationStatus?.earthingConditions?.earthingStatus || "intact",
-        notes: substationStatus?.earthingConditions?.notes || ""
+        notes: substationStatus?.earthingConditions?.notes || "",
+        photos: substationStatus?.earthingConditions?.photos || []
       },
       generalNotes: substationStatus?.generalNotes || "",
       images: substationStatus?.images || [],
@@ -169,6 +174,66 @@ export function SubstationStatusForm({ substationStatus, onSubmit, onCancel }: S
       images: capturedImages
     }));
   }, [capturedImages]);
+
+  // Update form data when substationStatus prop changes (for edit mode)
+  useEffect(() => {
+    if (substationStatus) {
+      console.log('🔄 Loading substationStatus for edit mode:', substationStatus);
+      console.log('📸 Transformer photos:', substationStatus.transformerConditions?.photos);
+      console.log('📸 Name plate photos:', substationStatus.transformerConditions?.namePlatePhotos);
+      console.log('📸 Fuse photos:', substationStatus.fuseConditions?.photos);
+      console.log('📸 Earthing photos:', substationStatus.earthingConditions?.photos);
+      
+      setFormData(prev => ({
+        ...prev,
+        id: substationStatus.id || "",
+        createdAt: substationStatus.createdAt || new Date().toISOString(),
+        updatedAt: substationStatus.updatedAt || new Date().toISOString(),
+        date: substationStatus.date || new Date().toISOString().split('T')[0],
+        time: substationStatus.time || new Date().toTimeString().slice(0, 5),
+        region: substationStatus.region || "",
+        district: substationStatus.district || "",
+        latitude: substationStatus.latitude || 0,
+        longitude: substationStatus.longitude || 0,
+        location: substationStatus.location || "",
+        status: substationStatus.status || "pending",
+        inspector: {
+          id: substationStatus.inspector?.id || user?.id || "",
+          name: substationStatus.inspector?.name || user?.name || "",
+          email: substationStatus.inspector?.email || user?.email || ""
+        },
+        substationNumber: substationStatus.substationNumber || "",
+        substationName: substationStatus.substationName || "",
+        rating: substationStatus.rating || "",
+        transformerType: substationStatus.transformerType || "PMT",
+        transformerConditions: {
+          namePlate: substationStatus.transformerConditions?.namePlate || false,
+          oilLeakage: substationStatus.transformerConditions?.oilLeakage || "no",
+          bushing: substationStatus.transformerConditions?.bushing || "intact",
+          notes: substationStatus.transformerConditions?.notes || "",
+          photos: substationStatus.transformerConditions?.photos || [],
+          namePlatePhotos: substationStatus.transformerConditions?.namePlatePhotos || []
+        },
+                 fuseConditions: {
+           fuseType: substationStatus.fuseConditions?.fuseType || "intact",
+          fuseHolder: substationStatus.fuseConditions?.fuseHolder || "intact",
+          notes: substationStatus.fuseConditions?.notes || "",
+          photos: substationStatus.fuseConditions?.photos || []
+        },
+        earthingConditions: {
+          earthingStatus: substationStatus.earthingConditions?.earthingStatus || "intact",
+          notes: substationStatus.earthingConditions?.notes || "",
+          photos: substationStatus.earthingConditions?.photos || []
+        },
+        generalNotes: substationStatus.generalNotes || "",
+        images: substationStatus.images || [],
+        afterImages: substationStatus.afterImages || []
+      }));
+      
+      // Also update capturedImages for general photos
+      setCapturedImages(substationStatus.images || []);
+    }
+  }, [substationStatus, user]);
 
   const getCurrentLocation = async () => {
     if (!navigator.geolocation) {
@@ -403,8 +468,41 @@ export function SubstationStatusForm({ substationStatus, onSubmit, onCancel }: S
         // Save photos offline
         for (let i = 0; i < formData.images.length; i++) {
           const imageData = formData.images[i];
-          const filename = `photo_${i + 1}_${Date.now()}.jpg`;
+          const filename = `general_photo_${i + 1}_${Date.now()}.jpg`;
           await savePhotoOffline(offlineId, imageData, filename, 'before', 'image/jpeg');
+        }
+
+                 // Save section-specific photos offline
+         if (formData.transformerConditions.photos && formData.transformerConditions.photos.length > 0) {
+           for (let i = 0; i < formData.transformerConditions.photos.length; i++) {
+             const imageData = formData.transformerConditions.photos[i];
+             const filename = `transformer_photo_${i + 1}_${Date.now()}.jpg`;
+             await savePhotoOffline(offlineId, imageData, filename, 'before', 'image/jpeg');
+           }
+         }
+
+         if (formData.transformerConditions.namePlatePhotos && formData.transformerConditions.namePlatePhotos.length > 0) {
+           for (let i = 0; i < formData.transformerConditions.namePlatePhotos.length; i++) {
+             const imageData = formData.transformerConditions.namePlatePhotos[i];
+             const filename = `nameplate_photo_${i + 1}_${Date.now()}.jpg`;
+             await savePhotoOffline(offlineId, imageData, filename, 'before', 'image/jpeg');
+           }
+         }
+
+        if (formData.fuseConditions.photos && formData.fuseConditions.photos.length > 0) {
+          for (let i = 0; i < formData.fuseConditions.photos.length; i++) {
+            const imageData = formData.fuseConditions.photos[i];
+            const filename = `fuse_photo_${i + 1}_${Date.now()}.jpg`;
+            await savePhotoOffline(offlineId, imageData, filename, 'before', 'image/jpeg');
+          }
+        }
+
+        if (formData.earthingConditions.photos && formData.earthingConditions.photos.length > 0) {
+          for (let i = 0; i < formData.earthingConditions.photos.length; i++) {
+            const imageData = formData.earthingConditions.photos[i];
+            const filename = `earthing_photo_${i + 1}_${Date.now()}.jpg`;
+            await savePhotoOffline(offlineId, imageData, filename, 'before', 'image/jpeg');
+          }
         }
         
       } else {
@@ -413,7 +511,7 @@ export function SubstationStatusForm({ substationStatus, onSubmit, onCancel }: S
         
         // Upload photos first - only upload base64 images, preserve existing URLs
         if (formData.images && formData.images.length > 0) {
-          console.log(`📸 Processing ${formData.images.length} photos...`);
+          console.log(`📸 Processing ${formData.images.length} general photos...`);
           
           for (let i = 0; i < formData.images.length; i++) {
             const image = formData.images[i];
@@ -430,21 +528,86 @@ export function SubstationStatusForm({ substationStatus, onSubmit, onCancel }: S
               
               if (uploadResult.success && uploadResult.url) {
                 uploadedPhotos.push(uploadResult.url);
-                console.log(`✅ Photo ${i + 1} uploaded: ${uploadResult.url}`);
+                console.log(`✅ General photo ${i + 1} uploaded: ${uploadResult.url}`);
               } else {
-                console.error(`❌ Failed to upload photo ${i + 1}:`, uploadResult.error);
+                console.error(`❌ Failed to upload general photo ${i + 1}:`, uploadResult.error);
                 toast({
                   title: "Warning",
-                  description: `Failed to upload photo ${i + 1}. Continuing with other photos.`,
+                  description: `Failed to upload general photo ${i + 1}. Continuing with other photos.`,
                   variant: "destructive",
                 });
               }
             } else {
               // Preserve existing URL
               uploadedPhotos.push(image);
-              console.log(`✅ Photo ${i + 1} preserved (existing URL): ${image}`);
+              console.log(`✅ General photo ${i + 1} preserved (existing URL): ${image}`);
             }
           }
+        }
+
+        // Upload section-specific photos
+        const uploadSectionPhotos = async (photos: string[], sectionName: string) => {
+          const uploadedUrls: string[] = [];
+          
+          for (let i = 0; i < photos.length; i++) {
+            const image = photos[i];
+            
+            if (isBase64Image(image)) {
+              const tempId = `temp-${Date.now()}-${Math.random().toString(36).substr(2, 9)}-${sectionName}-${i}`;
+              
+              const uploadResult = await photoService.uploadPhoto(
+                image,
+                tempId,
+                `substation-${sectionName}`
+              );
+              
+              if (uploadResult.success && uploadResult.url) {
+                uploadedUrls.push(uploadResult.url);
+                console.log(`✅ ${sectionName} photo ${i + 1} uploaded: ${uploadResult.url}`);
+              } else {
+                console.error(`❌ Failed to upload ${sectionName} photo ${i + 1}:`, uploadResult.error);
+                toast({
+                  title: "Warning",
+                  description: `Failed to upload ${sectionName} photo ${i + 1}. Continuing with other photos.`,
+                  variant: "destructive",
+                });
+              }
+            } else {
+              // Preserve existing URL
+              uploadedUrls.push(image);
+              console.log(`✅ ${sectionName} photo ${i + 1} preserved (existing URL): ${image}`);
+            }
+          }
+          
+          return uploadedUrls;
+        };
+
+                 // Upload transformer conditions photos
+         if (formData.transformerConditions.photos && formData.transformerConditions.photos.length > 0) {
+           console.log(`📸 Processing ${formData.transformerConditions.photos.length} transformer condition photos...`);
+           const transformerPhotos = await uploadSectionPhotos(formData.transformerConditions.photos, 'transformer');
+           formData.transformerConditions.photos = transformerPhotos;
+         }
+
+         // Upload name plate photos
+         if (formData.transformerConditions.namePlatePhotos && formData.transformerConditions.namePlatePhotos.length > 0) {
+           console.log(`📸 Processing ${formData.transformerConditions.namePlatePhotos.length} name plate photos...`);
+           const namePlatePhotos = await uploadSectionPhotos(formData.transformerConditions.namePlatePhotos, 'nameplate');
+           formData.transformerConditions.namePlatePhotos = namePlatePhotos;
+         }
+
+        // Upload fuse conditions photos
+        if (formData.fuseConditions.photos && formData.fuseConditions.photos.length > 0) {
+          console.log(`📸 Processing ${formData.fuseConditions.photos.length} fuse condition photos...`);
+          const fusePhotos = await uploadSectionPhotos(formData.fuseConditions.photos, 'fuse');
+          formData.fuseConditions.photos = fusePhotos;
+        }
+
+        // Upload earthing conditions photos
+        if (formData.earthingConditions.photos && formData.earthingConditions.photos.length > 0) {
+          console.log(`📸 Processing ${formData.earthingConditions.photos.length} earthing condition photos...`);
+          const earthingPhotos = await uploadSectionPhotos(formData.earthingConditions.photos, 'earthing');
+          formData.earthingConditions.photos = earthingPhotos;
         }
         
         // Determine if this is a create or update operation
@@ -509,20 +672,24 @@ export function SubstationStatusForm({ substationStatus, onSubmit, onCancel }: S
               substationName: "",
               rating: "",
               transformerType: "PMT",
-              transformerConditions: {
-                namePlate: false,
-                oilLeakage: "no",
-                bushing: "intact",
-                notes: ""
-              },
-              fuseConditions: {
-                fuseType: "linked",
+                             transformerConditions: {
+                 namePlate: false,
+                 oilLeakage: "no",
+                 bushing: "intact",
+                 notes: "",
+                 photos: [],
+                 namePlatePhotos: []
+               },
+                             fuseConditions: {
+                 fuseType: "intact",
                 fuseHolder: "intact",
-                notes: ""
+                notes: "",
+                photos: []
               },
               earthingConditions: {
                 earthingStatus: "intact",
-                notes: ""
+                notes: "",
+                photos: []
               },
               generalNotes: "",
               images: [],
@@ -603,6 +770,15 @@ export function SubstationStatusForm({ substationStatus, onSubmit, onCancel }: S
       </div>
     );
   }
+
+  // Debug logging for form data
+  console.log('🔍 Current formData state:', {
+    transformerPhotos: formData.transformerConditions.photos,
+    namePlatePhotos: formData.transformerConditions.namePlatePhotos,
+    fusePhotos: formData.fuseConditions.photos,
+    earthingPhotos: formData.earthingConditions.photos,
+    generalPhotos: formData.images
+  });
 
   return (
     <div className="container mx-auto p-4 max-w-4xl">
@@ -805,78 +981,132 @@ export function SubstationStatusForm({ substationStatus, onSubmit, onCancel }: S
           </CardContent>
         </Card>
 
-        {/* Transformer Conditions */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Transformer Conditions</CardTitle>
-            <CardDescription>Assess the current state of the transformer</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-4">
-              <div className="flex items-center space-x-2">
-                <Checkbox
-                  id="namePlate"
-                  checked={formData.transformerConditions.namePlate}
-                  onCheckedChange={(checked) => 
-                    handleNestedChange("transformerConditions", "namePlate", checked)
-                  }
-                />
-                <Label htmlFor="namePlate">Name Plate Present</Label>
-              </div>
+                 {/* Transformer Conditions */}
+         <Card>
+           <CardHeader>
+             <CardTitle>Transformer Conditions</CardTitle>
+             <CardDescription>Assess the current state of the transformer</CardDescription>
+           </CardHeader>
+           <CardContent className="space-y-4">
+             <div className="space-y-4">
+                               <div className="space-y-3">
+                  <div className="flex items-center space-x-2">
+                    <Checkbox
+                      id="namePlate"
+                      checked={formData.transformerConditions.namePlate}
+                      onCheckedChange={(checked) => 
+                        handleNestedChange("transformerConditions", "namePlate", checked)
+                      }
+                    />
+                    <Label htmlFor="namePlate">Name Plate Present</Label>
+                  </div>
 
-              <div>
-                <Label htmlFor="oilLeakage">Oil Leakage</Label>
-                <Select
-                  value={formData.transformerConditions.oilLeakage}
-                  onValueChange={(value) => 
-                    handleNestedChange("transformerConditions", "oilLeakage", value)
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select oil leakage status" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="yes">Yes</SelectItem>
-                    <SelectItem value="no">No</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+                  {/* Name Plate Photos - Show when Name Plate is checked OR when photos exist */}
+                  {(formData.transformerConditions.namePlate || (formData.transformerConditions.namePlatePhotos && formData.transformerConditions.namePlatePhotos.length > 0)) && (
+                    <div className="pt-2">
+                      {!formData.transformerConditions.namePlate && formData.transformerConditions.namePlatePhotos && formData.transformerConditions.namePlatePhotos.length > 0 && (
+                        <div className="mb-2 p-2 bg-blue-50 border border-blue-200 rounded-md">
+                          <p className="text-sm text-blue-700">
+                            ⚠️ Name plate photos exist but "Name Plate Present" is not checked. 
+                            Check the box above to enable editing these photos.
+                          </p>
+                        </div>
+                      )}
+                      <PhotoCapture
+                        title="Name Plate Photos"
+                        description="Take photos to document the name plate details"
+                        photos={formData.transformerConditions.namePlatePhotos || []}
+                        onPhotosChange={(photos) => 
+                          handleNestedChange("transformerConditions", "namePlatePhotos", photos)
+                        }
+                        section="name plate"
+                        gpsLocation={`${formData.latitude}, ${formData.longitude}`}
+                        gpsAccuracy={gpsAccuracy}
+                        maxPhotos={3}
+                      />
+                    </div>
+                  )}
+                </div>
 
-              <div>
-                <Label htmlFor="bushing">Bushing Condition</Label>
-                <Select
-                  value={formData.transformerConditions.bushing}
-                  onValueChange={(value) => 
-                    handleNestedChange("transformerConditions", "bushing", value)
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select bushing condition" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="broken">Broken</SelectItem>
-                    <SelectItem value="cracked">Cracked</SelectItem>
-                    <SelectItem value="leaking_oil">Leaking Oil</SelectItem>
-                    <SelectItem value="intact">Intact</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+               <div>
+                 <Label htmlFor="oilLeakage">Oil Leakage</Label>
+                 <Select
+                   value={formData.transformerConditions.oilLeakage}
+                   onValueChange={(value) => 
+                     handleNestedChange("transformerConditions", "oilLeakage", value)
+                   }
+                 >
+                   <SelectTrigger>
+                     <SelectValue placeholder="Select oil leakage status" />
+                   </SelectTrigger>
+                   <SelectContent>
+                     <SelectItem value="yes">Yes</SelectItem>
+                     <SelectItem value="no">No</SelectItem>
+                   </SelectContent>
+                 </Select>
+               </div>
 
-              <div>
-                <Label htmlFor="transformerNotes">Transformer Notes</Label>
-                <Textarea
-                  id="transformerNotes"
-                  value={formData.transformerConditions.notes}
-                  onChange={(e) => 
-                    handleNestedChange("transformerConditions", "notes", e.target.value)
-                  }
-                  placeholder="Add notes about transformer conditions..."
-                  rows={3}
-                />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+                               {/* Oil Leakage Photos - Show when Oil Leakage is "yes" OR when photos exist */}
+                {(formData.transformerConditions.oilLeakage === "yes" || (formData.transformerConditions.photos && formData.transformerConditions.photos.length > 0)) && (
+                  <div className="pt-2">
+                    {formData.transformerConditions.oilLeakage !== "yes" && formData.transformerConditions.photos && formData.transformerConditions.photos.length > 0 && (
+                      <div className="mb-2 p-2 bg-orange-50 border border-orange-200 rounded-md">
+                        <p className="text-sm text-orange-700">
+                          ⚠️ Oil leakage photos exist but "Oil Leakage" is not set to "Yes". 
+                          Set to "Yes" above to enable editing these photos.
+                        </p>
+                      </div>
+                    )}
+                    <PhotoCapture
+                      title="Oil Leakage Photos"
+                      description="Take photos to document the oil leakage issue"
+                      photos={formData.transformerConditions.photos || []}
+                      onPhotosChange={(photos) => 
+                        handleNestedChange("transformerConditions", "photos", photos)
+                      }
+                      section="oil leakage"
+                      gpsLocation={`${formData.latitude}, ${formData.longitude}`}
+                      gpsAccuracy={gpsAccuracy}
+                      maxPhotos={5}
+                    />
+                  </div>
+                )}
+
+               <div>
+                 <Label htmlFor="bushing">Bushing Condition</Label>
+                 <Select
+                   value={formData.transformerConditions.bushing}
+                   onValueChange={(value) => 
+                     handleNestedChange("transformerConditions", "bushing", value)
+                   }
+                 >
+                   <SelectTrigger>
+                     <SelectValue placeholder="Select bushing condition" />
+                   </SelectTrigger>
+                   <SelectContent>
+                     <SelectItem value="broken">Broken</SelectItem>
+                     <SelectItem value="cracked">Cracked</SelectItem>
+                     <SelectItem value="leaking_oil">Leaking Oil</SelectItem>
+                     <SelectItem value="intact">Intact</SelectItem>
+                   </SelectContent>
+                 </Select>
+               </div>
+
+               <div>
+                 <Label htmlFor="transformerNotes">Transformer Notes</Label>
+                 <Textarea
+                   id="transformerNotes"
+                   value={formData.transformerConditions.notes}
+                   onChange={(e) => 
+                     handleNestedChange("transformerConditions", "notes", e.target.value)
+                   }
+                   placeholder="Add notes about transformer conditions..."
+                   rows={3}
+                 />
+               </div>
+             </div>
+           </CardContent>
+         </Card>
 
         {/* Fuse Conditions */}
         <Card>
@@ -886,23 +1116,23 @@ export function SubstationStatusForm({ substationStatus, onSubmit, onCancel }: S
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-4">
-              <div>
-                <Label htmlFor="fuseType">Fuse Type</Label>
-                <Select
-                  value={formData.fuseConditions.fuseType}
-                  onValueChange={(value) => 
-                    handleNestedChange("fuseConditions", "fuseType", value)
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select fuse type" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="linked">Linked</SelectItem>
-                    <SelectItem value="fuses">Fuses</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+                             <div>
+                 <Label htmlFor="fuseType">Fuse Status</Label>
+                 <Select
+                   value={formData.fuseConditions.fuseType}
+                   onValueChange={(value) => 
+                     handleNestedChange("fuseConditions", "fuseType", value)
+                   }
+                 >
+                   <SelectTrigger>
+                     <SelectValue placeholder="Select fuse status" />
+                   </SelectTrigger>
+                   <SelectContent>
+                     <SelectItem value="linked">Linked</SelectItem>
+                     <SelectItem value="intact">Intact</SelectItem>
+                   </SelectContent>
+                 </Select>
+               </div>
 
               <div>
                 <Label htmlFor="fuseHolder">Fuse Holder Condition</Label>
@@ -938,6 +1168,20 @@ export function SubstationStatusForm({ substationStatus, onSubmit, onCancel }: S
             </div>
           </CardContent>
         </Card>
+
+        {/* Fuse Conditions Photos */}
+        <PhotoCapture
+          title="Fuse Conditions Photos"
+          description="Take photos to document fuse conditions and holder status"
+          photos={formData.fuseConditions.photos || []}
+          onPhotosChange={(photos) => 
+            handleNestedChange("fuseConditions", "photos", photos)
+          }
+          section="fuse conditions"
+          gpsLocation={`${formData.latitude}, ${formData.longitude}`}
+          gpsAccuracy={gpsAccuracy}
+          maxPhotos={5}
+        />
 
         {/* Earthing Conditions */}
         <Card>
@@ -980,6 +1224,20 @@ export function SubstationStatusForm({ substationStatus, onSubmit, onCancel }: S
             </div>
           </CardContent>
         </Card>
+
+        {/* Earthing Conditions Photos */}
+        <PhotoCapture
+          title="Earthing Conditions Photos"
+          description="Take photos to document earthing system status"
+          photos={formData.earthingConditions.photos || []}
+          onPhotosChange={(photos) => 
+            handleNestedChange("earthingConditions", "photos", photos)
+          }
+          section="earthing conditions"
+          gpsLocation={`${formData.latitude}, ${formData.longitude}`}
+          gpsAccuracy={gpsAccuracy}
+          maxPhotos={5}
+        />
 
         {/* General Notes */}
         <Card>

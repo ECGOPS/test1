@@ -223,10 +223,10 @@ export default function SubstationStatusPage() {
         // Add the new record to local state immediately (at the beginning for better UX)
         setSubstationStatuses(prev => [substationStatus, ...prev]);
         
-        toast({
-          title: "Success",
-          description: "Substation status created successfully",
-        });
+          toast({
+            title: "Success",
+            description: "Substation status created successfully",
+          });
         
         // No need to make another API call - the form already did that
         // The record is already in local state, so no refresh needed
@@ -325,12 +325,12 @@ export default function SubstationStatusPage() {
     <Layout>
              <div className="container mx-auto p-2 sm:p-4 max-w-7xl">
        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-         <div>
+        <div>
            <h1 className="text-2xl sm:text-3xl font-bold">Substation Status Management</h1>
            <p className="text-muted-foreground text-sm sm:text-base">Monitor and manage substation inspection statuses</p>
-         </div>
-         <OfflineBadge />
-       </div>
+        </div>
+        <OfflineBadge />
+      </div>
 
       {/* Filters and Search */}
       <Card className="mb-6">
@@ -338,7 +338,7 @@ export default function SubstationStatusPage() {
           <CardTitle>Filters & Search</CardTitle>
           <CardDescription>Filter substation statuses by various criteria</CardDescription>
         </CardHeader>
-                 <CardContent>
+        <CardContent>
            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-4">
             <div>
               <Label htmlFor="search">Search</Label>
@@ -433,32 +433,32 @@ export default function SubstationStatusPage() {
 
              {/* Actions */}
                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-          <div className="flex items-center gap-2">
-            {/* Only show create button if user has permission */}
-            {(user?.role === 'system_admin' || 
-              user?.role === 'admin' || 
-              user?.role === 'global_engineer' || 
-              user?.role === 'regional_engineer' || 
-              user?.role === 'district_engineer' || 
-              user?.role === 'senior_technician' || 
-              user?.role === 'technician' || 
-              user?.role === 'assistant_technician') && (
+         <div className="flex items-center gap-2">
+           {/* Only show create button if user has permission */}
+           {(user?.role === 'system_admin' || 
+             user?.role === 'admin' || 
+             user?.role === 'global_engineer' || 
+             user?.role === 'regional_engineer' || 
+             user?.role === 'district_engineer' || 
+             user?.role === 'senior_technician' || 
+             user?.role === 'technician' || 
+             user?.role === 'assistant_technician') && (
               <Button onClick={() => setShowForm(true)} className="flex items-center gap-2 w-full sm:w-auto">
-                <Plus className="h-4 w-4" />
+               <Plus className="h-4 w-4" />
                 <span className="hidden sm:inline">New Substation Status</span>
                 <span className="sm:hidden">New</span>
-              </Button>
-            )}
-          </div>
+             </Button>
+           )}
+         </div>
 
 
       </div>
 
       {/* Substation Statuses Table */}
-      {isLoading ? (
-        <div className="flex items-center justify-center py-8">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-        </div>
+          {isLoading ? (
+            <div className="flex items-center justify-center py-8">
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+            </div>
       ) : (
         <SubstationStatusTable
           substationStatuses={filteredStatuses}
@@ -478,7 +478,7 @@ export default function SubstationStatusPage() {
         />
       )}
        
-     </div>
+                         </div>
 
         {/* View Dialog */}
         <SubstationStatusViewDialog
@@ -488,6 +488,6 @@ export default function SubstationStatusPage() {
           regions={regions}
           districts={districts}
         />
-      </Layout>
-    );
-  }
+     </Layout>
+   );
+ }

@@ -629,25 +629,29 @@ export interface SubstationStatus {
     oilLeakage: "yes" | "no";
     bushing: "broken" | "cracked" | "leaking_oil" | "intact";
     notes: string;
+    photos?: string[]; // Dedicated photos for transformer conditions
+    namePlatePhotos?: string[]; // Dedicated photos for name plate
   };
   
   // Fuse Conditions
   fuseConditions: {
-    fuseType: "linked" | "fuses";
+    fuseType: "linked" | "intact";
     fuseHolder: "loose" | "intact" | "burnt";
     notes: string;
+    photos?: string[]; // Dedicated photos for fuse conditions
   };
   
   // Earthing Conditions
   earthingConditions: {
     earthingStatus: "cut" | "intact";
     notes: string;
+    photos?: string[]; // Dedicated photos for earthing conditions
   };
   
   // General Notes
   generalNotes: string;
   
-  // Photos
+  // Photos - Maintain backward compatibility
   images: string[];
   afterImages: string[];
 }
