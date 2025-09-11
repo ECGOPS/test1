@@ -35,6 +35,7 @@ import { OfflineStorageService } from "@/services/OfflineStorageService";
 import { apiRequest } from "@/lib/api";
 import LoggingService from "@/services/LoggingService";
 import { FeederService } from "@/services/FeederService";
+import { createSanitizedInputHandler, sanitizeFormData } from '@/utils/inputSanitization';
 
 interface ControlSystemOutageFormProps {
   defaultRegionId?: string;
@@ -604,7 +605,7 @@ export function ControlSystemOutageForm({ defaultRegionId = "", defaultDistrictI
                 id="occurrenceDate"
                 type="datetime-local"
                 value={occurrenceDate}
-                onChange={(e) => setOccurrenceDate(e.target.value)}
+                onChange={createSanitizedInputHandler(setOccurrenceDate)}
                 required
                 className="h-12 text-base bg-background/50 border-muted"
               />
@@ -616,7 +617,7 @@ export function ControlSystemOutageForm({ defaultRegionId = "", defaultDistrictI
                 id="estimatedResolutionTime"
                 type="datetime-local"
                 value={estimatedResolutionTime}
-                onChange={(e) => setEstimatedResolutionTime(e.target.value)}
+                onChange={createSanitizedInputHandler(setEstimatedResolutionTime)}
                 className="h-12 text-base bg-background/50 border-muted"
                 placeholder="Select estimated resolution time"
               />
@@ -1098,7 +1099,7 @@ export function ControlSystemOutageForm({ defaultRegionId = "", defaultDistrictI
                   id="reason"
                   placeholder="Describe the reason for the outage"
                   value={reason}
-                  onChange={(e) => setReason(e.target.value)}
+                  onChange={createSanitizedInputHandler(setReason)}
                   rows={2}
                   className="bg-background/50 border-muted h-20 sm:h-24"
                 />
@@ -1110,7 +1111,7 @@ export function ControlSystemOutageForm({ defaultRegionId = "", defaultDistrictI
                   id="indications"
                   placeholder="Describe the indications observed on the control panel"
                   value={indications}
-                  onChange={(e) => setIndications(e.target.value)}
+                  onChange={createSanitizedInputHandler(setIndications)}
                   rows={2}
                   className="bg-background/50 border-muted h-20 sm:h-24"
                 />
@@ -1123,7 +1124,7 @@ export function ControlSystemOutageForm({ defaultRegionId = "", defaultDistrictI
                   type="text"
                   placeholder="E.g., North Sector, Industrial Zone"
                   value={areaAffected}
-                  onChange={(e) => setAreaAffected(e.target.value)}
+                  onChange={createSanitizedInputHandler(setAreaAffected)}
                   className="h-9 sm:h-10 text-sm bg-background/50 border-muted"
                 />
               </div>

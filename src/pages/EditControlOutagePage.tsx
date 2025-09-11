@@ -54,6 +54,7 @@ export default function EditControlOutagePage() {
   const [outage, setOutage] = useState<ControlSystemOutage | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [loadingError, setLoadingError] = useState<string | null>(null);
   
   // Form state initialized as partial
   const [formData, setFormData] = useState<Partial<ControlSystemOutage>>({});
@@ -64,13 +65,24 @@ export default function EditControlOutagePage() {
 
   // Fetch outage data
   useEffect(() => {
-    if (!controlSystemOutages) {
+    console.log('[EditControlOutagePage] useEffect triggered:', {
+      id,
+      controlSystemOutages: controlSystemOutages ? `${controlSystemOutages.length} items` : 'null/undefined',
+      isArray: Array.isArray(controlSystemOutages)
+    });
+
+    if (!controlSystemOutages || !Array.isArray(controlSystemOutages)) {
+      console.log('[EditControlOutagePage] Data not ready yet, staying in loading state');
       setIsLoading(true);
+      setLoadingError(null);
       return;
     }
 
     if (id) {
+      console.log('[EditControlOutagePage] Looking for outage with ID:', id);
       const fetchedOutage = controlSystemOutages.find(o => o.id === id);
+      console.log('[EditControlOutagePage] Found outage:', fetchedOutage ? 'Yes' : 'No');
+      
       if (fetchedOutage) {
         setOutage(fetchedOutage);
         setFormData({
@@ -81,18 +93,36 @@ export default function EditControlOutagePage() {
           repairEndDate: formatDateForInput(fetchedOutage.repairEndDate),
           customersAffected: fetchedOutage.customersAffected || { rural: 0, urban: 0, metro: 0 }
         });
+        console.log('[EditControlOutagePage] Outage data loaded successfully');
+        setLoadingError(null);
       } else {
-         console.error(`[EditControlOutagePage] Outage with ID ${id} not found.`);
+         console.error(`[EditControlOutagePage] Outage with ID ${id} not found in ${controlSystemOutages.length} outages.`);
+         console.log('[EditControlOutagePage] Available outage IDs:', controlSystemOutages.map(o => o.id));
+         setLoadingError(`Outage with ID ${id} not found.`);
          toast.error("Outage not found.");
          navigate("/dashboard");
       }
       setIsLoading(false);
     } else {
        console.error("[EditControlOutagePage] No outage ID provided in URL.");
+       setLoadingError("No outage ID provided in URL.");
       navigate("/dashboard"); // Redirect if no ID
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, navigate, controlSystemOutages]);
+
+  // Timeout mechanism to prevent infinite loading
+  useEffect(() => {
+    const timeout = setTimeout(() => {
+      if (isLoading) {
+        console.warn('[EditControlOutagePage] Loading timeout reached');
+        setLoadingError("Loading timeout. Please refresh the page or try again.");
+        setIsLoading(false);
+      }
+    }, 10000); // 10 second timeout
+
+    return () => clearTimeout(timeout);
+  }, [isLoading]);
 
   // Calculate metrics in real-time
   useEffect(() => {
@@ -262,8 +292,29 @@ export default function EditControlOutagePage() {
   if (isLoading) {
       return (
         <Layout>
-            <div className="flex items-center justify-center h-[calc(100vh-4rem)]">
-            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            <div className="flex flex-col items-center justify-center h-[calc(100vh-4rem)] space-y-4">
+              <Loader2 className="h-8 w-8 animate-spin text-primary" />
+              <div className="text-center">
+                <p className="text-lg font-medium">Loading Control Outage...</p>
+                <p className="text-sm text-muted-foreground">ID: {id}</p>
+                {loadingError && (
+                  <div className="mt-4 space-y-2">
+                    <p className="text-sm text-destructive">{loadingError}</p>
+                    <Button 
+                      onClick={() => {
+                        setLoadingError(null);
+                        setIsLoading(true);
+                        // Force re-trigger the effect by updating a dependency
+                        window.location.reload();
+                      }} 
+                      variant="outline" 
+                      size="sm"
+                    >
+                      Retry
+                    </Button>
+                  </div>
+                )}
+              </div>
             </div>
         </Layout>
     ); 

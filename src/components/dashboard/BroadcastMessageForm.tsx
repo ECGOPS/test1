@@ -11,6 +11,7 @@ import { apiRequest } from '@/lib/api';
 import webSocketService from '@/services/WebSocketServiceEnhanced';
 import { LoggingService } from '@/services/LoggingService';
 import { ChevronDown, ChevronUp, Send, Wifi, WifiOff } from "lucide-react";
+import { createSanitizedInputHandler, sanitizeFormData } from '@/utils/inputSanitization';
 
 export function BroadcastMessageForm() {
   const [message, setMessage] = useState("");
@@ -116,7 +117,7 @@ export function BroadcastMessageForm() {
               <Textarea
                 id="message"
                 value={message}
-                onChange={(e) => setMessage(e.target.value)}
+                onChange={createSanitizedInputHandler(setMessage)}
                 placeholder="Enter your broadcast message..."
                 className="min-h-[100px]"
                 required

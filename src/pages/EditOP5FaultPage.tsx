@@ -105,6 +105,7 @@ export default function EditOP5FaultPage() {
   const [fault, setFault] = useState<OP5Fault | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [loadingError, setLoadingError] = useState<string | null>(null);
   
   // Use Partial for formData as it might not be complete initially
   const [formData, setFormData] = useState<Partial<OP5Fault>>({
@@ -159,6 +160,8 @@ export default function EditOP5FaultPage() {
     if (id && typeof getOP5FaultById === 'function' && !initialLoadDone.current) {
       console.log('[Initial Load] Starting initial load for ID:', id);
       const fetchedFault = getOP5FaultById(id);
+      console.log('[Initial Load] Fetched fault result:', fetchedFault);
+      
       if (fetchedFault) {
         console.log('[Initial Load] Raw fetched fault:', fetchedFault);
         console.log('[Initial Load] Description:', fetchedFault.description);
@@ -237,12 +240,26 @@ export default function EditOP5FaultPage() {
         initialLoadDone.current = true;
       } else {
         console.error(`[Initial Load] Fault with ID ${id} not found.`);
+        setLoadingError(`Fault with ID ${id} not found.`);
         toast.error("Fault not found.");
         navigate("/dashboard");
       }
       setIsLoading(false);
     }
   }, [id, getOP5FaultById, navigate]);
+
+  // Timeout mechanism to prevent infinite loading
+  useEffect(() => {
+    const timeout = setTimeout(() => {
+      if (isLoading) {
+        console.warn('[EditOP5FaultPage] Loading timeout reached');
+        setLoadingError("Loading timeout. Please refresh the page or try again.");
+        setIsLoading(false);
+      }
+    }, 10000); // 10 second timeout
+
+    return () => clearTimeout(timeout);
+  }, [isLoading]);
 
   // Calculate metrics when form data changes
   useEffect(() => {
@@ -740,9 +757,28 @@ export default function EditOP5FaultPage() {
   if (isLoading) {
     return (
       <Layout>
-        <div className="flex flex-col items-center justify-center h-[calc(100vh-4rem)]">
-          <Loader2 className="h-12 w-12 animate-spin text-primary mb-4" />
-          <p className="text-lg text-muted-foreground">Loading fault details...</p>
+        <div className="flex flex-col items-center justify-center h-[calc(100vh-4rem)] space-y-4">
+          <Loader2 className="h-12 w-12 animate-spin text-primary" />
+          <div className="text-center">
+            <p className="text-lg font-medium">Loading OP5 Fault Details...</p>
+            <p className="text-sm text-muted-foreground">ID: {id}</p>
+            {loadingError && (
+              <div className="mt-4 space-y-2">
+                <p className="text-sm text-destructive">{loadingError}</p>
+                <Button 
+                  onClick={() => {
+                    setLoadingError(null);
+                    setIsLoading(true);
+                    window.location.reload();
+                  }} 
+                  variant="outline" 
+                  size="sm"
+                >
+                  Retry
+                </Button>
+              </div>
+            )}
+          </div>
         </div>
       </Layout>
     );

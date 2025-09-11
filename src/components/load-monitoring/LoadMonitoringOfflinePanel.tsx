@@ -141,8 +141,8 @@ export function LoadMonitoringOfflinePanel({
   if (!isOpen) return null;
 
   return (
-    <div className={`fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 ${className}`}>
-      <Card className="w-full max-w-4xl max-h-[90vh] overflow-hidden">
+    <div className={`fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 px-2 sm:px-0 ${className}`}>
+      <Card className="w-full sm:max-w-4xl max-h-[90vh] overflow-hidden rounded-none sm:rounded-lg">
         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
           <div className="flex items-center gap-3">
             <Database className="h-6 w-6 text-blue-600" />
@@ -264,9 +264,9 @@ export function LoadMonitoringOfflinePanel({
           {pendingRecords > 0 && (
             <Card>
               <CardHeader>
-                <div className="flex items-center justify-between">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                   <CardTitle className="text-lg">Pending Operations</CardTitle>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
                     <Button
                       variant="outline"
                       size="sm"
@@ -301,8 +301,8 @@ export function LoadMonitoringOfflinePanel({
                     {pendingData.map((item) => {
                       const actionInfo = getActionInfo(item.action);
                       return (
-                        <div key={item.id} className="flex items-center justify-between p-3 border rounded-lg">
-                          <div className="flex items-center gap-3">
+                        <div key={item.id} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-3 border rounded-lg">
+                          <div className="flex items-start sm:items-center gap-3">
                             <Badge className={actionInfo.color}>
                               {actionInfo.icon}
                               <span className="ml-1 capitalize">{item.action}</span>
@@ -316,7 +316,7 @@ export function LoadMonitoringOfflinePanel({
                               </p>
                             </div>
                           </div>
-                          <div className="text-right text-sm text-gray-600">
+                          <div className="sm:text-right text-left text-sm text-gray-600 w-full sm:w-auto">
                             <p>{formatTimestamp(item.timestamp)}</p>
                             {item.retryCount > 0 && (
                               <p className="text-orange-600">

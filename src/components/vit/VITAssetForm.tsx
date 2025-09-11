@@ -26,6 +26,7 @@ import { FeederService } from "@/services/FeederService";
 import { apiRequest } from '@/lib/api';
 import { PhotoService } from "@/services/PhotoService";
 import { VITOfflineService } from '@/services/VITOfflineService';
+import { validateGPSCoordinates, sanitizeGPSCoordinates, formatGPSCoordinates } from '@/utils/gpsValidation';
 
 interface VITAssetFormProps {
   asset?: VITAsset;
@@ -60,6 +61,7 @@ export function VITAssetForm({ asset, onSubmit, onCancel }: VITAssetFormProps) {
   const webcamRef = useRef<Webcam>(null);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [serialNumberError, setSerialNumberError] = useState<string | null>(null);
+  const [gpsError, setGpsError] = useState<string | null>(null);
   const [feeders, setFeeders] = useState<FeederInfo[]>([]);
   const [selectedFeeder, setSelectedFeeder] = useState<string>("");
   const [feederSearch, setFeederSearch] = useState("");
@@ -553,6 +555,28 @@ export function VITAssetForm({ asset, onSubmit, onCancel }: VITAssetFormProps) {
     validateSerialNumber(value);
   };
 
+  // GPS coordinates validation handler
+  const handleGpsCoordinatesChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const value = e.target.value;
+    console.log('GPS coordinates changed to:', value);
+    
+    // Set the raw value first
+    setGpsCoordinates(value);
+    
+    // Clear previous error
+    setGpsError(null);
+    
+    // Validate if not empty
+    if (value.trim() !== '') {
+      const validation = validateGPSCoordinates(value);
+      console.log('GPS validation result on change:', validation);
+      if (!validation.isValid) {
+        setGpsError(validation.error || 'Invalid GPS coordinates');
+        console.log('GPS error set:', validation.error);
+      }
+    }
+  };
+
   // Replace Firebase operations with API calls
   const handleSubmit = async (e: React.FormEvent) => {
     console.log("Entering handleSubmit for VITAssetForm");
@@ -565,6 +589,31 @@ export function VITAssetForm({ asset, onSubmit, onCancel }: VITAssetFormProps) {
 
     // Validate serial number before submitting
     if (!validateSerialNumber(serialNumber)) {
+      return;
+    }
+
+    // Validate GPS coordinates if provided
+    if (gpsCoordinates && gpsCoordinates.trim() !== '') {
+      console.log('Validating GPS coordinates:', gpsCoordinates);
+      const gpsValidation = validateGPSCoordinates(gpsCoordinates);
+      console.log('GPS validation result:', gpsValidation);
+      
+      if (!gpsValidation.isValid) {
+        setGpsError(gpsValidation.error || 'Invalid GPS coordinates');
+        toast.error(gpsValidation.error || 'Invalid GPS coordinates');
+        console.log('GPS validation failed, preventing submission');
+        return;
+      }
+      setGpsError(null);
+    } else if (gpsCoordinates && gpsCoordinates.trim() === '') {
+      // If GPS field has been touched but is empty, that's okay (optional field)
+      setGpsError(null);
+    }
+
+    // Additional check: prevent submission if there are any GPS validation errors
+    if (gpsError) {
+      console.log('GPS error state exists, preventing submission:', gpsError);
+      toast.error('Please fix GPS coordinates validation errors before submitting');
       return;
     }
     
@@ -1134,9 +1183,9 @@ export function VITAssetForm({ asset, onSubmit, onCancel }: VITAssetFormProps) {
               <Input
                 id="gpsCoordinates"
                 value={gpsCoordinates}
-                onChange={(e) => setGpsCoordinates(e.target.value)}
+                onChange={handleGpsCoordinatesChange}
                 placeholder="e.g., 5.603717, -0.186964"
-                className="w-full"
+                className={`w-full ${gpsError ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : ''}`}
               />
               <Button
                 type="button"
@@ -1152,11 +1201,18 @@ export function VITAssetForm({ asset, onSubmit, onCancel }: VITAssetFormProps) {
                 )}
               </Button>
             </div>
+            {gpsError && (
+              <p className="text-sm text-red-500 mt-1">{gpsError}</p>
+            )}
             <div className="mt-4">
               <LocationMap 
                 coordinates={gpsCoordinates} 
                 assetName={`Switchgear Asset ${serialNumber}`}
-                onLocationChange={(lat, lng) => setGpsCoordinates(`${lat.toFixed(6)},${lng.toFixed(6)}`)}
+                onLocationChange={(lat, lng) => {
+                  const formattedCoords = formatGPSCoordinates(lat, lng, 6);
+                  setGpsCoordinates(formattedCoords);
+                  setGpsError(null); // Clear any existing error when coordinates are set from map
+                }}
                 isEditable={true}
               />
             </div>
@@ -1235,7 +1291,7 @@ export function VITAssetForm({ asset, onSubmit, onCancel }: VITAssetFormProps) {
             <Button type="button" variant="outline" onClick={onCancel} className="w-full sm:w-auto">
               Cancel
             </Button>
-            <Button type="submit" disabled={isSubmitting} className="w-full sm:w-auto">
+            <Button type="submit" disabled={isSubmitting || !!gpsError} className="w-full sm:w-auto">
               {isSubmitting ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />

@@ -42,6 +42,7 @@ export default function SubstationStatusPage() {
   const { toast } = useToast();
   const { regions, districts } = useData();
   const { user } = useAzureADAuth();
+  const isDistrictScopedUser = !!user && (user.role === 'district_engineer' || user.role === 'district_manager' || user.role === 'technician');
 
   // Role-based filtering for regions and districts
   const [filteredRegions, setFilteredRegions] = useState<typeof regions>([]);
@@ -56,24 +57,27 @@ export default function SubstationStatusPage() {
       // Apply role-based filtering
       if (user.role === "regional_engineer" || user.role === "regional_general_manager") {
         // Regional users can only see their assigned region
-        availableRegions = regions.filter(region => region.id === user.region);
-        availableDistricts = districts.filter(district => district.regionId === user.region);
+        const regionId = user.regionId || (user.region ? (regions.find(r => r.id === user.region || r.name === user.region)?.id) : undefined);
+        availableRegions = regionId ? regions.filter(region => region.id === regionId) : regions;
+        availableDistricts = regionId ? districts.filter(district => district.regionId === regionId) : districts;
         
         // Set default region filter
-        if (user.region && filterRegion === "all") {
-          setFilterRegion(user.region);
+        if (filterRegion === "all" && regionId) {
+          setFilterRegion(regionId);
         }
       } else if (user.role === "district_engineer" || user.role === "district_manager" || user.role === "technician") {
         // District users can only see their assigned district
-        availableRegions = regions.filter(region => region.id === user.region);
-        availableDistricts = districts.filter(district => district.id === user.district);
+        const regionId = user.regionId || (user.region ? (regions.find(r => r.id === user.region || r.name === user.region)?.id) : undefined);
+        const districtId = user.districtId || (user.district ? (districts.find(d => d.id === user.district || d.name === user.district)?.id) : undefined);
+        availableRegions = regionId ? regions.filter(region => region.id === regionId) : regions;
+        availableDistricts = districtId ? districts.filter(district => district.id === districtId) : (regionId ? districts.filter(d => d.regionId === regionId) : districts);
         
         // Set default filters
-        if (user.region && filterRegion === "all") {
-          setFilterRegion(user.region);
+        if (filterRegion === "all" && regionId) {
+          setFilterRegion(regionId);
         }
-        if (user.district && filterDistrict === "all") {
-          setFilterDistrict(user.district);
+        if (filterDistrict === "all" && districtId) {
+          setFilterDistrict(districtId);
         }
       }
 
@@ -96,15 +100,17 @@ export default function SubstationStatusPage() {
       // Show all districts based on user role
       if (user) {
         if (user.role === "regional_engineer" || user.role === "regional_general_manager") {
-          setFilteredDistricts(districts.filter(d => d.regionId === user.region));
+          const regionId = user.regionId || (user.region ? (regions.find(r => r.id === user.region || r.name === user.region)?.id) : undefined);
+          setFilteredDistricts(regionId ? districts.filter(d => d.regionId === regionId) : districts);
         } else if (user.role === "district_engineer" || user.role === "district_manager" || user.role === "technician") {
-          setFilteredDistricts(districts.filter(d => d.id === user.district));
+          const districtId = user.districtId || (user.district ? (districts.find(d => d.id === user.district || d.name === user.district)?.id) : undefined);
+          setFilteredDistricts(districtId ? districts.filter(d => d.id === districtId) : districts);
         } else {
           setFilteredDistricts(districts);
         }
       }
     }
-  }, [filterRegion, districts, filterDistrict, user]);
+  }, [filterRegion, districts, filterDistrict, user, regions]);
 
   useEffect(() => {
     loadSubstationStatuses();
@@ -135,12 +141,13 @@ export default function SubstationStatusPage() {
       
       if (user) {
         if (user.role === "regional_engineer" || user.role === "regional_general_manager") {
-          // Regional users can only see their region
-          params.append('region', user.region);
+          const regionId = user.regionId || (user.region ? (regions.find(r => r.id === user.region || r.name === user.region)?.id) : undefined);
+          if (regionId) params.append('region', regionId);
         } else if (user.role === "district_engineer" || user.role === "district_manager" || user.role === "technician") {
-          // District users can only see their district
-          params.append('region', user.region);
-          params.append('district', user.district);
+          const regionId = user.regionId || (user.region ? (regions.find(r => r.id === user.region || r.name === user.region)?.id) : undefined);
+          const districtId = user.districtId || (user.district ? (districts.find(d => d.id === user.district || d.name === user.district)?.id) : undefined);
+          if (regionId) params.append('region', regionId);
+          if (districtId) params.append('district', districtId);
         }
       }
       
@@ -352,7 +359,7 @@ export default function SubstationStatusPage() {
 
                          <div>
                <Label htmlFor="filterRegion">Region</Label>
-               <Select value={filterRegion} onValueChange={setFilterRegion}>
+               <Select value={filterRegion} onValueChange={setFilterRegion} disabled={isDistrictScopedUser}>
                  <SelectTrigger>
                    <SelectValue placeholder="All regions" />
                  </SelectTrigger>
@@ -369,7 +376,7 @@ export default function SubstationStatusPage() {
 
              <div>
                <Label htmlFor="filterDistrict">District/Section</Label>
-               <Select value={filterDistrict} onValueChange={setFilterDistrict}>
+               <Select value={filterDistrict} onValueChange={setFilterDistrict} disabled={isDistrictScopedUser}>
                  <SelectTrigger>
                    <SelectValue placeholder="All districts/sections" />
                  </SelectTrigger>

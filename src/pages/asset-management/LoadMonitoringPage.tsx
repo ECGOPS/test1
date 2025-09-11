@@ -725,8 +725,10 @@ export default function LoadMonitoringPage() {
       await page.drawText(`Location: ${record.location}`, { x: 50, y: currentY, size: 10 });
       await page.drawText(`Rating: ${record.rating} KVA`, { x: 300, y: currentY, size: 10 });
       currentY -= 15;
-      await page.drawText(`Peak Load Status: ${record.peakLoadStatus}`, { x: 50, y: currentY, size: 10 });
-      await page.drawText(`Created By: ${record.createdBy?.name || 'Unknown'}`, { x: 300, y: currentY, size: 10 });
+      await page.drawText(`Ownership: ${(record as any).ownership || 'N/A'}`, { x: 50, y: currentY, size: 10 });
+      await page.drawText(`Peak Load Status: ${record.peakLoadStatus}`, { x: 300, y: currentY, size: 10 });
+      currentY -= 15;
+      await page.drawText(`Created By: ${record.createdBy?.name || 'Unknown'}`, { x: 50, y: currentY, size: 10 });
       currentY -= 15;
       await page.drawText(`GPS Location: ${record.gpsLocation || 'N/A'}`, { x: 50, y: currentY, size: 10 });
       currentY -= 25;
@@ -878,7 +880,8 @@ export default function LoadMonitoringPage() {
       ["Region", record.region],
       ["District", record.district],
       ["Location", record.location],
-              ["Rating (kVA)", record.rating],
+      ["Ownership", (record as any).ownership || ''],
+      ["Rating (kVA)", record.rating],
       ["Peak Load Status", record.peakLoadStatus],
       [],
       ["Feeder Legs Information"],
@@ -944,7 +947,8 @@ export default function LoadMonitoringPage() {
       "Region",
       "District",
       "Location",
-              "Rating (kVA)",
+      "Ownership",
+      "Rating (kVA)",
       "Peak Load Status",
       "Created By",
       "Rated Load (A)",
@@ -969,6 +973,7 @@ export default function LoadMonitoringPage() {
         record.region || '',
         record.district || '',
         record.location || '',
+        (record as any).ownership || '',
         record.rating || '',
         record.peakLoadStatus || '',
         record.createdBy?.name || 'Unknown',
@@ -1060,21 +1065,6 @@ export default function LoadMonitoringPage() {
             <div>
               <h1 className="text-2xl font-bold">Load Monitoring</h1>
               
-                    {/* Total Records Summary */}
-      <div className="mt-2 flex items-center gap-4 text-sm">
-        <span className="text-gray-600">
-          📊 Total Records: <span className="font-semibold text-blue-600">{totalRecords.toLocaleString()}</span>
-          {offlineData.length > 0 && (
-            <span className="ml-2 text-yellow-600">+ {offlineData.length} offline</span>
-          )}
-        </span>
-        <span className="text-gray-600">
-          📄 Current Page: <span className="font-semibold text-green-600">{currentPage}</span> of <span className="font-semibold text-green-600">{totalPages}</span>
-        </span>
-        <span className="text-gray-600">
-          📋 Page Size: <span className="font-semibold text-purple-600">{pageSize >= 10000 ? 'All' : pageSize}</span>
-        </span>
-      </div>
               
               {isDataFromCache && (
                 <p className="text-sm text-blue-600 mt-1">
@@ -1500,41 +1490,69 @@ export default function LoadMonitoringPage() {
                       <Button
                         variant="outline"
                         size="sm"
+                        onClick={() => setCurrentPage(1)}
+                        disabled={currentPage === 1 || isLoadingPage}
+                      >
+                        First
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
                         onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
                         disabled={currentPage === 1 || isLoadingPage}
                       >
                         Previous
                       </Button>
                       
-                      {/* Page Numbers */}
+                      {/* Compact Page Numbers with Ellipses (max 3 numeric buttons) */}
                       <div className="flex items-center space-x-1">
-                        {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-                          let pageNum;
-                          if (totalPages <= 5) {
-                            pageNum = i + 1;
-                          } else if (currentPage <= 3) {
-                            pageNum = i + 1;
-                          } else if (currentPage >= totalPages - 2) {
-                            pageNum = totalPages - 4 + i;
+                        {(() => {
+                          const buttons: JSX.Element[] = [];
+                          const addPage = (num: number) => {
+                            buttons.push(
+                              <Button
+                                key={num}
+                                variant={currentPage === num ? "default" : "outline"}
+                                size="sm"
+                                className="w-8 h-8 p-0"
+                                onClick={() => setCurrentPage(num)}
+                                disabled={isLoadingPage}
+                              >
+                                {num}
+                              </Button>
+                            );
+                          };
+                          const addEllipsis = (key: string) => {
+                            buttons.push(
+                              <span key={key} className="px-1 text-muted-foreground">…</span>
+                            );
+                          };
+                          if (totalPages <= 3) {
+                            for (let i = 1; i <= totalPages; i++) addPage(i);
                           } else {
-                            pageNum = currentPage - 2 + i;
+                            if (currentPage <= 2) {
+                              // 1, 2, …, last
+                              addPage(1);
+                              addPage(2);
+                              addEllipsis('right');
+                              addPage(totalPages);
+                            } else if (currentPage >= totalPages - 1) {
+                              // 1, …, last-1, last
+                              addPage(1);
+                              addEllipsis('left');
+                              addPage(totalPages - 1);
+                              addPage(totalPages);
+                            } else {
+                              // 1, …, current, …, last
+                              addPage(1);
+                              addEllipsis('left');
+                              addPage(currentPage);
+                              addEllipsis('right');
+                              addPage(totalPages);
+                            }
                           }
-                          
-                          if (pageNum < 1 || pageNum > totalPages) return null;
-                          
-                          return (
-                            <Button
-                              key={pageNum}
-                              variant={currentPage === pageNum ? "default" : "outline"}
-                              size="sm"
-                              className="w-8 h-8 p-0"
-                              onClick={() => setCurrentPage(pageNum)}
-                              disabled={isLoadingPage}
-                            >
-                              {pageNum}
-                            </Button>
-                          );
-                        })}
+                          return buttons;
+                        })()}
                       </div>
                       
                       <Button
@@ -1544,6 +1562,14 @@ export default function LoadMonitoringPage() {
                         disabled={currentPage === totalPages || isLoadingPage}
                       >
                         Next
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setCurrentPage(totalPages)}
+                        disabled={currentPage === totalPages || isLoadingPage}
+                      >
+                        Last
                       </Button>
                       
                       {/* Go to Page Input */}

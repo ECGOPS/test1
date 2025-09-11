@@ -15,7 +15,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
-import { MoreHorizontal, FileEdit, Trash2, Eye, Download, FileDown } from "lucide-react";
+import { MoreHorizontal, FileEdit, Trash2, Eye, Download, FileDown, Loader2 } from "lucide-react";
 import { format } from "date-fns";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/components/ui/sonner";
@@ -73,6 +73,8 @@ export function EquipmentFailureReportsTable({
   onView,
   userRole
 }: EquipmentFailureReportsTableProps) {
+  const [isExporting, setIsExporting] = useState(false);
+  const [exportType, setExportType] = useState<'pdf' | 'csv' | null>(null);
   
   // Debug logging
   console.log('EquipmentFailureReportsTable - Reports received:', reports);
@@ -312,12 +314,14 @@ export function EquipmentFailureReportsTable({
    };
 
   // Bulk PDF export for all reports
-  const exportAllToPDF = () => {
+  const exportAllToPDF = async () => {
     if (!reports || reports.length === 0) {
       toast.error('No reports to export');
       return;
     }
 
+    setIsExporting(true);
+    setExportType('pdf');
     const doc = new jsPDF();
     
     // Add title
@@ -360,14 +364,17 @@ export function EquipmentFailureReportsTable({
     // Save the PDF
     doc.save(`equipment-failure-reports-${format(new Date(), 'yyyy-MM-dd')}.pdf`);
     toast.success('PDF exported successfully');
+    setIsExporting(false);
+    setExportType(null);
   };
 
-  const exportToExcel = () => {
+  const exportToExcel = async () => {
     if (!reports || reports.length === 0) {
       toast.error('No reports to export');
       return;
     }
-
+    setIsExporting(true);
+    setExportType('csv');
     // Create CSV content
     const headers = [
       'Date',
@@ -436,6 +443,8 @@ export function EquipmentFailureReportsTable({
     document.body.removeChild(link);
     
     toast.success('CSV exported successfully');
+    setIsExporting(false);
+    setExportType(null);
   };
 
   if (!reports || reports.length === 0) {
@@ -473,32 +482,42 @@ export function EquipmentFailureReportsTable({
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col sm:flex-row justify-between gap-3 sm:items-center">
         <h3 className="text-lg font-semibold">Equipment Failure Reports</h3>
-        <div className="flex gap-2">
+        <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
           <Button
             variant="outline"
             size="sm"
             onClick={exportAllToPDF}
-            className="flex items-center gap-2"
+            className="flex items-center gap-2 w-full sm:w-auto"
+            disabled={isExporting}
           >
-            <FileDown className="h-4 w-4" />
-            Export All to PDF
+            {isExporting && exportType === 'pdf' ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <FileDown className="h-4 w-4" />
+            )}
+            {isExporting && exportType === 'pdf' ? 'Exporting PDF...' : 'Export All to PDF'}
           </Button>
           <Button
             variant="outline"
             size="sm"
             onClick={exportToExcel}
-            className="flex items-center gap-2"
+            className="flex items-center gap-2 w-full sm:w-auto"
+            disabled={isExporting}
           >
-            <Download className="h-4 w-4" />
-            Export to CSV
+            {isExporting && exportType === 'csv' ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Download className="h-4 w-4" />
+            )}
+            {isExporting && exportType === 'csv' ? 'Exporting CSV...' : 'Export to CSV'}
           </Button>
         </div>
       </div>
 
       {/* Table */}
-      <div className="rounded-md border">
+      <div className="rounded-md border overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow>

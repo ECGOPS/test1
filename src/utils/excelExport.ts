@@ -135,10 +135,12 @@ const splitIntoChunks = (str: string, chunkSize: number = 30000): string[] => {
  */
 export const exportOverheadLineInspectionsToExcel = async (
   inspections: NetworkInspection[],
-  filename: string = 'network-inspections.xlsx'
+  filename: string = 'network-inspections.xlsx',
+  onProgress?: (percent: number, info?: { current?: number; total?: number; stage?: string }) => void
 ) => {
   try {
     console.log('ExcelJS export utility called with:', inspections.length, 'inspections');
+    if (onProgress) onProgress(0, { current: 0, total: inspections.length, stage: 'Initializing workbook' });
     
     // Create a new workbook
     const workbook = new ExcelJS.Workbook();
@@ -289,6 +291,7 @@ export const exportOverheadLineInspectionsToExcel = async (
       const inspection = inspections[index];
       try {
         console.log(`Processing inspection ${index + 1}/${inspections.length}:`, inspection.id);
+        if (onProgress) onProgress(Math.round(((index) / Math.max(inspections.length,1)) * 100), { current: index, total: inspections.length, stage: 'Processing inspections' });
         
         // Process images
         const images = Array.isArray(inspection.images) ? inspection.images : [];
@@ -553,6 +556,7 @@ export const exportOverheadLineInspectionsToExcel = async (
         worksheet.addRow(errorRow);
       }
     }
+    if (onProgress) onProgress(95, { current: inspections.length, total: inspections.length, stage: 'Finalizing workbook' });
 
     // Set column widths
     worksheet.columns.forEach((column, index) => {
@@ -724,6 +728,7 @@ export const exportOverheadLineInspectionsToExcel = async (
     console.log('Saving file:', filename);
     saveAs(blob, filename);
     console.log('File saved successfully');
+    if (onProgress) onProgress(100, { current: inspections.length, total: inspections.length, stage: 'Completed' });
     
     return true;
   } catch (error) {

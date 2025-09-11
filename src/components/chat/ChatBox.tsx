@@ -10,6 +10,7 @@ import webSocketService from '@/services/WebSocketServiceEnhanced';
 import { LoggingService } from '@/services/LoggingService';
 import { isProduction } from '@/config/websocket';
 import { SafeText } from '@/components/ui/safe-display';
+import { createSanitizedInputHandler, sanitizeFormData } from '@/utils/inputSanitization';
 
 export function ChatBox() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -467,7 +468,7 @@ export function ChatBox() {
                         <div className="flex flex-col w-full">
                           <Input
                             value={editingMessageText}
-                            onChange={(e) => setEditingMessageText(e.target.value)}
+                            onChange={createSanitizedInputHandler(setEditingMessageText)}
                             onKeyPress={handleKeyPress}
                             className="mb-2"
                             autoFocus
@@ -556,7 +557,7 @@ export function ChatBox() {
               </Button>
               <Input
                 value={newMessage}
-                onChange={(e) => setNewMessage(e.target.value)}
+                onChange={createSanitizedInputHandler(setNewMessage)}
                 onKeyPress={handleKeyPress}
                 placeholder={isUploading ? "Uploading..." : "Type a message..."}
                 className="flex-grow"

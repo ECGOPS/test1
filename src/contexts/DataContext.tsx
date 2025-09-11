@@ -626,7 +626,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      console.log('[DataContext] Loading control system outages from /api/controlOutages...');
+      console.log('[DataContext] Loading control system outages from /api/outages...');
       // Dispatch cache miss event
       window.dispatchEvent(new CustomEvent('cache-miss'));
       const params = new URLSearchParams();
@@ -635,7 +635,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       params.append('sort', 'createdAt');
       params.append('order', 'desc');
       
-      const url = `/api/controlOutages?${params.toString()}`;
+      const url = `/api/outages?${params.toString()}`;
       const outages = await apiRequest(url);
       console.log('[DataContext] Control system outages loaded:', outages.length, 'outages');
       
@@ -1048,7 +1048,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
 
   const addControlSystemOutage = async (outage: Omit<ControlSystemOutage, "id" | "createdAt" | "updatedAt" | "createdBy" | "updatedBy">) => {
     try {
-      const result = await apiRequest('/api/controlOutages', {
+      const result = await apiRequest('/api/outages', {
         method: 'POST',
         body: JSON.stringify(outage),
       });
@@ -1062,7 +1062,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
 
   const updateControlSystemOutage = async (id: string, data: Partial<ControlSystemOutage>) => {
     try {
-      await apiRequest(`/api/controlOutages/${id}`, {
+      await apiRequest(`/api/outages/${id}`, {
         method: 'PUT',
         body: JSON.stringify(data),
       });
@@ -1075,7 +1075,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
 
   const deleteControlSystemOutage = async (id: string) => {
     try {
-      const result = await apiRequest(`/api/controlOutages/${id}`, {
+      const result = await apiRequest(`/api/outages/${id}`, {
         method: 'DELETE',
       });
       // Handle null response from DELETE operations
@@ -1543,6 +1543,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   };
 
   const getOP5FaultById = (id: string) => {
+    if (!op5Faults || !Array.isArray(op5Faults)) {
+      console.warn('[DataContext] getOP5FaultById: op5Faults is not an array:', op5Faults);
+      return undefined;
+    }
     return op5Faults.find(fault => fault.id === id);
   };
 

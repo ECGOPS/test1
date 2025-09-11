@@ -241,6 +241,47 @@ export const loadMonitoringSchema = z.object({
   })).min(1, "At least one feeder leg is required"),
 });
 
+// GPS Coordinate validation schema
+export const gpsCoordinatesSchema = z.string()
+  .refine((value) => {
+    if (!value || value.trim() === '') return true; // Allow empty for optional fields
+    
+    // Check format: should be "lat,lng" or "lat, lng"
+    const coordinatePattern = /^-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?$/;
+    if (!coordinatePattern.test(value.trim())) {
+      return false;
+    }
+    
+    // Parse coordinates
+    const [latStr, lngStr] = value.split(',').map(s => s.trim());
+    const lat = parseFloat(latStr);
+    const lng = parseFloat(lngStr);
+    
+    // Check if parsing was successful
+    if (isNaN(lat) || isNaN(lng)) {
+      return false;
+    }
+    
+    // Check ranges
+    if (lat < -90 || lat > 90) {
+      return false;
+    }
+    if (lng < -180 || lng > 180) {
+      return false;
+    }
+    
+    // Check precision (max 6 decimal places)
+    const latDecimalPlaces = (latStr.split('.')[1] || '').length;
+    const lngDecimalPlaces = (lngStr.split('.')[1] || '').length;
+    if (latDecimalPlaces > 6 || lngDecimalPlaces > 6) {
+      return false;
+    }
+    
+    return true;
+  }, {
+    message: "GPS coordinates must be in format 'latitude,longitude' (e.g., '5.603717, -0.186964'). Latitude must be between -90 and 90, longitude between -180 and 180, with max 6 decimal places."
+  });
+
 // VIT Asset Form Schema
 export const vitAssetSchema = z.object({
   regionId: z.string().min(1, "Region is required"),
@@ -249,6 +290,7 @@ export const vitAssetSchema = z.object({
   typeOfUnit: z.string().min(1, "Type of unit is required"),
   location: z.string().min(1, "Location is required"),
   voltageLevel: z.string().min(1, "Voltage level is required"),
+  gpsCoordinates: gpsCoordinatesSchema.optional(),
   manufacturer: z.string().optional(),
   model: z.string().optional(),
   installationDate: z.string().optional(),

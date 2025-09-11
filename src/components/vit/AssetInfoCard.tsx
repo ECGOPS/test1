@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAzureADAuth } from '@/contexts/AzureADAuthContext';
 import { VITAsset } from '@/lib/types';
 import { Button } from '@/components/ui/button';
@@ -35,7 +35,21 @@ interface AssetInfoCardProps {
 
 export const AssetInfoCard = ({ asset, getRegionName, getDistrictName }: AssetInfoCardProps) => {
   const [isPhotoDialogOpen, setIsPhotoDialogOpen] = useState(false);
+  const { users } = useAzureADAuth();
   const [creatorName, setCreatorName] = useState<string>(asset.createdBy || "Unknown");
+
+  useEffect(() => {
+    if (!asset?.createdBy) {
+      setCreatorName("Unknown");
+      return;
+    }
+    const found = (users || []).find(u => u.id === asset.createdBy || u.uid === asset.createdBy || u.email === asset.createdBy);
+    if (found) {
+      setCreatorName(found.name || found.displayName || found.email || asset.createdBy);
+    } else {
+      setCreatorName(asset.createdBy);
+    }
+  }, [asset?.createdBy, users]);
 
   return (
     <Card>
@@ -84,15 +98,15 @@ export const AssetInfoCard = ({ asset, getRegionName, getDistrictName }: AssetIn
             </div>
             <div>
               <h3 className="font-semibold">Created By</h3>
-              <p><SafeText content={creatorName} /></p>
+              <p>{creatorName || "Unknown"}</p>
             </div>
             <div>
               <h3 className="font-semibold">Created At</h3>
-              <p><SafeText content={formatDate(asset.createdAt)} /></p>
+              <p>{formatDate(asset.createdAt)}</p>
             </div>
             <div>
               <h3 className="font-semibold">Last Updated</h3>
-              <p><SafeText content={formatDate(asset.updatedAt)} /></p>
+              <p>{formatDate(asset.updatedAt)}</p>
             </div>
           </div>
 

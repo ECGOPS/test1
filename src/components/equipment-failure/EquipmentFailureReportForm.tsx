@@ -15,6 +15,7 @@ import { PhotoService } from '@/services/PhotoService';
 import { LoggingService } from '@/services/LoggingService';
 import { processImageWithMetadata, captureImageWithMetadata } from '@/utils/imageUtils';
 import { format } from 'date-fns';
+import { createSanitizedInputHandler, sanitizeFormData } from '@/utils/inputSanitization';
 import {
   Dialog,
   DialogContent,
@@ -431,9 +432,12 @@ export function EquipmentFailureReportForm({
   }, []);
 
   const handleInputChange = (field: keyof EquipmentFailureReport, value: string) => {
+    // Sanitize the input value
+    const sanitizedValue = sanitizeFormData({ [field]: value })[field];
+    
     setFormData(prev => ({
       ...prev,
-      [field]: value
+      [field]: sanitizedValue
     }));
   };
 
@@ -441,6 +445,10 @@ export function EquipmentFailureReportForm({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    
+    // Sanitize all form data before submission
+    const sanitizedFormData = sanitizeFormData(formData);
+    setFormData(sanitizedFormData);
     
     // Validation
     if (!formData.materialEquipmentName || !formData.typeOfMaterialEquipment || !formData.locationOfMaterialEquipment) {

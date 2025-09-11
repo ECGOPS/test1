@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Layout } from "@/components/layout/Layout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -290,7 +290,7 @@ export default function EditLoadMonitoringPage() {
     const maxPhaseCurrent = Math.max(redPhaseBulkLoad, yellowPhaseBulkLoad, bluePhaseBulkLoad);
     const minPhaseCurrent = Math.max(0, Math.min(redPhaseBulkLoad, yellowPhaseBulkLoad, bluePhaseBulkLoad));
     const avgPhaseCurrent = (redPhaseBulkLoad + yellowPhaseBulkLoad + bluePhaseBulkLoad) / 3;
-    const imbalancePercentage = maxPhaseCurrent > 0 ? ((maxPhaseCurrent - minPhaseCurrent) / maxPhaseCurrent) * 100 : 0;
+    const imbalancePercentage = avgPhaseCurrent > 0 ? ((maxPhaseCurrent - avgPhaseCurrent) / avgPhaseCurrent) * 100 : 0;
     
     // Determine neutral current warning level
     let neutralWarningLevel: "normal" | "warning" | "critical" = "normal";
@@ -308,10 +308,10 @@ export default function EditLoadMonitoringPage() {
     let imbalanceWarningLevel: "normal" | "warning" | "critical" = "normal";
     let imbalanceWarningMessage = "";
     
-    if (imbalancePercentage > 50) {
+    if (imbalancePercentage > 20) {
       imbalanceWarningLevel = "critical";
       imbalanceWarningMessage = "Critical: Severe phase imbalance detected";
-    } else if (imbalancePercentage > 30) {
+    } else if (imbalancePercentage > 10) {
       imbalanceWarningLevel = "warning";
       imbalanceWarningMessage = "Warning: Significant phase imbalance detected";
     }
@@ -335,6 +335,58 @@ export default function EditLoadMonitoringPage() {
       avgPhaseCurrent
     });
   }, [formData.rating, formData.feederLegs, isLoading]);
+
+  // Problem analysis & recommendations for edit page
+  const analysis = useMemo(() => {
+    const feederLegs = formData.feederLegs || [];
+    const safeNum = (v: any) => (v === '' || isNaN(Number(v))) ? 0 : Number(v);
+    const issues: string[] = [];
+    if (loadInfo.percentageLoad >= 100) issues.push(`Transformer is overloaded (${loadInfo.percentageLoad.toFixed(2)}%).`);
+    else if (loadInfo.percentageLoad >= 70) issues.push(`High loading level detected (${loadInfo.percentageLoad.toFixed(2)}%). Action required.`);
+    if (loadInfo.neutralWarningLevel === 'critical') issues.push('Critical neutral current: exceeds 200% of rated neutral.');
+    else if (loadInfo.neutralWarningLevel === 'warning') issues.push('Neutral current exceeds rated neutral.');
+    if (loadInfo.imbalanceWarningLevel === 'critical') issues.push(`Severe phase imbalance (${loadInfo.imbalancePercentage.toFixed(1)}%).`);
+    else if (loadInfo.imbalanceWarningLevel === 'warning') issues.push(`Significant phase imbalance (${loadInfo.imbalancePercentage.toFixed(1)}%).`);
+    let worstLegIndex = -1; let worstPhase: 'Red'|'Yellow'|'Blue' | null = null; let worstValue = -Infinity; let worstOverAvg = 0;
+    feederLegs.forEach((leg, idx) => {
+      const red = safeNum(leg.redPhaseCurrent); const yellow = safeNum(leg.yellowPhaseCurrent); const blue = safeNum(leg.bluePhaseCurrent);
+      const entries = [ {label:'Red' as const, value:red}, {label:'Yellow' as const, value:yellow}, {label:'Blue' as const, value:blue} ];
+      const maxEntry = entries.reduce((a,b)=> a.value>=b.value?a:b);
+      const avg = (red+yellow+blue)/3;
+      if (maxEntry.value > worstValue) { worstValue = maxEntry.value; worstPhase = maxEntry.label; worstLegIndex = idx; worstOverAvg = Math.max(0, maxEntry.value - avg); }
+    });
+    if (worstLegIndex >= 0 && worstPhase) issues.push(`Highest current on Leg ${worstLegIndex+1} (${worstPhase} phase: ${worstValue.toFixed(2)} A).`);
+    const phaseTotals = feederLegs.reduce((acc, leg) => { acc.red += safeNum(leg.redPhaseCurrent); acc.yellow += safeNum(leg.yellowPhaseCurrent); acc.blue += safeNum(leg.bluePhaseCurrent); return acc; }, {red:0, yellow:0, blue:0});
+    const targetPerPhase = (phaseTotals.red + phaseTotals.yellow + phaseTotals.blue)/3;
+    const deficits = { red: Math.max(0, targetPerPhase - phaseTotals.red), yellow: Math.max(0, targetPerPhase - phaseTotals.yellow), blue: Math.max(0, targetPerPhase - phaseTotals.blue) };
+    const movePlan: Array<{ from:'Red'|'Yellow'|'Blue'; to:Array<{phase:'Red'|'Yellow'|'Blue'; amountA:number}>; excessA:number }> = [];
+    const addPlan = (fromKey: 'red'|'yellow'|'blue', toKeys: Array<'red'|'yellow'|'blue'>) => {
+      const excess = Math.max(0, phaseTotals[fromKey] - targetPerPhase);
+      if (excess <= 0.01) return; let remaining = excess; const to: Array<{phase:'Red'|'Yellow'|'Blue'; amountA:number}> = [];
+      toKeys.forEach(k=>{ if (k===fromKey||remaining<=0) return; const cap = deficits[k]; const mv = Math.min(remaining, cap); if (mv>0.01){ to.push({phase:(k.charAt(0).toUpperCase()+k.slice(1)) as any, amountA:Number(mv.toFixed(2))}); remaining -= mv; }});
+      movePlan.push({ from: (fromKey.charAt(0).toUpperCase()+fromKey.slice(1)) as any, to, excessA: Number(excess.toFixed(2)) });
+    };
+    addPlan('red',['yellow','blue']); addPlan('yellow',['red','blue']); addPlan('blue',['red','yellow']);
+    const legPlans: Array<{ leg:number; moves: Array<{from:'Red'|'Yellow'|'Blue'; to:'Red'|'Yellow'|'Blue'; amountA:number}> }> = [];
+    feederLegs.forEach((leg, idx) => {
+      const red = safeNum(leg.redPhaseCurrent); const yellow = safeNum(leg.yellowPhaseCurrent); const blue = safeNum(leg.bluePhaseCurrent);
+      const avg = (red+yellow+blue)/3;
+      const excess = { Red: Math.max(0, red-avg), Yellow: Math.max(0, yellow-avg), Blue: Math.max(0, blue-avg) };
+      const deficit = { Red: Math.max(0, avg-red), Yellow: Math.max(0, avg-yellow), Blue: Math.max(0, avg-blue) };
+      const fromPh = (Object.keys(excess) as Array<'Red'|'Yellow'|'Blue'>).filter(p=>excess[p]>0.01).sort((a,b)=>excess[b]-excess[a]);
+      const toPh = (Object.keys(deficit) as Array<'Red'|'Yellow'|'Blue'>).filter(p=>deficit[p]>0.01).sort((a,b)=>deficit[b]-deficit[a]);
+      const moves: Array<{from:'Red'|'Yellow'|'Blue'; to:'Red'|'Yellow'|'Blue'; amountA:number}> = [];
+      fromPh.forEach(f=>{ let rem = excess[f]; toPh.forEach(t=>{ if (t===f||rem<=0) return; const mv = Math.min(rem, deficit[t]); if (mv>0.01){ moves.push({from:f,to:t,amountA:Number(mv.toFixed(2))}); rem-=mv; deficit[t]=Math.max(0,deficit[t]-mv);} }); });
+      if (moves.length>0) legPlans.push({ leg: idx+1, moves });
+    });
+    return {
+      issues,
+      worstLeg: worstLegIndex>=0 && worstPhase ? { index: worstLegIndex, phase: worstPhase, overAvgA: Number(worstOverAvg.toFixed(2)) } : null,
+      movePlan,
+      legPlans,
+      recommendation: issues.find(i=>i.includes('overloaded')) ? 'Reduce load immediately or consider uprating transformer capacity. Investigate large single-phase loads and redistribute where possible.' : (issues.find(i=>i.includes('Severe phase imbalance')) || issues.find(i=>i.includes('Neutral'))) ? 'Rebalance phases and inspect neutral connections; shift single-phase loads off the heaviest phase.' : 'No critical issues detected. Maintain balanced loading and continue monitoring.'
+    };
+  }, [loadInfo, formData.feederLegs]);
 
 
   // --- Form Submission ---
@@ -392,6 +444,7 @@ export default function EditLoadMonitoringPage() {
       gpsLocation: formData.gpsLocation || "", // Add gpsLocation to completeData
       rating: formData.rating,
       peakLoadStatus: formData.peakLoadStatus || "day",
+      ownership: (formData.ownership as 'public' | 'private') || 'public', // Add ownership to completeData
       feederLegs: processedFeederLegs,
       ratedLoad: loadInfo.ratedLoad,
       redPhaseBulkLoad: loadInfo.redPhaseBulkLoad,
@@ -611,6 +664,22 @@ export default function EditLoadMonitoringPage() {
                       </SelectContent>
                     </Select>
                   </div>
+                  {/* Ownership Select */}
+                  <div className="space-y-2">
+                    <Label htmlFor="ownership">Ownership</Label>
+                    <Select
+                      value={(formData.ownership as 'public' | 'private') || 'public'}
+                      onValueChange={(value) => handleInputChange('ownership' as any, value as 'public' | 'private')}
+                    >
+                      <SelectTrigger id="ownership">
+                        <SelectValue placeholder="Select ownership" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="public">Public</SelectItem>
+                        <SelectItem value="private">Private</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
                 </div>
               </CardContent>
             </Card>
@@ -771,6 +840,64 @@ export default function EditLoadMonitoringPage() {
                 <div className="p-3 bg-muted rounded-md">
                   <Label className="text-sm font-medium text-muted-foreground">Avg Phase Current (A)</Label>
                   <p className="text-lg font-semibold">{loadInfo.avgPhaseCurrent.toFixed(2)}</p>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Problem Analysis & Recommendations */}
+            <Card>
+              <CardHeader>
+                <CardTitle>Problem Analysis & Recommendations</CardTitle>
+                <CardDescription>Clear indication of where the issue is and what to do next</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {analysis.issues.length > 0 ? (
+                  <div className="space-y-2">
+                    <Label className="text-sm font-medium text-muted-foreground">Detected Issues</Label>
+                    <ul className="list-disc list-inside space-y-1">
+                      {analysis.issues.map((issue, idx) => (
+                        <li key={idx}>{issue}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : (
+                  <p>No issues detected based on current measurements.</p>
+                )}
+                {analysis.worstLeg && (
+                  <div>
+                    <Label className="text-sm font-medium text-muted-foreground">Leg Needing Balancing</Label>
+                    <p className="mt-1">Leg {analysis.worstLeg.index + 1} shows the highest phase loading on the {analysis.worstLeg.phase} phase (≈ {analysis.worstLeg.overAvgA} A above that leg's average). Prioritize moving single-phase customers off this phase on this leg.</p>
+                  </div>
+                )}
+                {analysis.movePlan && analysis.movePlan.filter(p => p.excessA > 0 && p.to.length > 0).length > 0 && (
+                  <div className="space-y-2">
+                    <Label className="text-sm font-medium text-muted-foreground">Load Balancing Plan (Phase Level)</Label>
+                    <ul className="list-disc list-inside space-y-1">
+                      {analysis.movePlan.filter(p => p.excessA > 0 && p.to.length > 0).map((p, idx) => (
+                        <li key={idx}>
+                          Move ~{p.to.map(t => `${t.amountA} A to ${t.phase}`).join(' and ')} from {p.from} phase (excess ≈ {p.excessA} A) to approach balanced phases.
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="text-xs text-muted-foreground">Note: Amps shown are estimated to reach the average phase loading. Adjust in the field based on practical feeder topology and customer grouping.</p>
+                  </div>
+                )}
+                {analysis.legPlans && analysis.legPlans.length > 0 && (
+                  <div className="space-y-2">
+                    <Label className="text-sm font-medium text-muted-foreground">Per-Leg Balancing Suggestions</Label>
+                    <ul className="list-disc list-inside space-y-1">
+                      {analysis.legPlans.map((lp, idx) => (
+                        <li key={idx}>
+                          Leg {lp.leg}: move {lp.moves.map(m => `${m.amountA} A from ${m.from} to ${m.to}`).join(' and ')}.
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="text-xs text-muted-foreground">Prioritize shifting single-phase customers within each leg as indicated above for precise balancing.</p>
+                  </div>
+                )}
+                <div>
+                  <Label className="text-sm font-medium text-muted-foreground">Recommendation</Label>
+                  <p className="mt-1">{analysis.recommendation}</p>
                 </div>
               </CardContent>
             </Card>

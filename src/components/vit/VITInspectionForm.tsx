@@ -22,6 +22,7 @@ import { apiRequest } from '@/lib/api';
 import { VITOfflineService } from '@/services/VITOfflineService';
 import { VITSyncService } from "@/services/VITSyncService";
 import LoggingService from "@/services/LoggingService";
+import { createSanitizedInputHandler, sanitizeFormData } from '@/utils/inputSanitization';
 
 interface VITInspectionFormProps {
   inspection?: VITInspectionChecklist;
@@ -347,7 +348,7 @@ export function VITInspectionForm({ inspection, onClose, onSuccess }: VITInspect
               <Input
                 type="date"
                 value={inspectionDate}
-                onChange={(e) => setInspectionDate(e.target.value)}
+                onChange={createSanitizedInputHandler(setInspectionDate)}
                 required
               />
             </div>
@@ -565,7 +566,7 @@ export function VITInspectionForm({ inspection, onClose, onSuccess }: VITInspect
             <Label htmlFor="remarks">Remarks</Label>
             <Textarea
               value={remarks}
-              onChange={(e) => setRemarks(e.target.value)}
+              onChange={createSanitizedInputHandler(setRemarks)}
               placeholder="Additional remarks..."
               rows={3}
             />

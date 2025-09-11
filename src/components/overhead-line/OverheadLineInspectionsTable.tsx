@@ -15,7 +15,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
-import { MoreHorizontal, FileEdit, Trash2, Eye, Download, FileDown, ChevronLeft, ChevronRight, RefreshCw, Database } from "lucide-react";
+import { Progress } from "@/components/ui/progress";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { MoreHorizontal, FileEdit, Trash2, Eye, Download, FileDown, ChevronLeft, ChevronRight, RefreshCw, Database, Loader2 } from "lucide-react";
 import { NetworkInspection } from "@/lib/types";
 import { format } from "date-fns";
 import { Badge } from "@/components/ui/badge";
@@ -47,6 +49,10 @@ export function OverheadLineInspectionsTable({
 }: OverheadLineInspectionsTableProps) {
   const [sortedInspections, setSortedInspections] = useState([...inspections]);
   const permissionService = PermissionService.getInstance();
+  const [isExporting, setIsExporting] = useState(false);
+  const [exportType, setExportType] = useState<"excel" | "csv" | null>(null);
+  const [exportPercent, setExportPercent] = useState<number>(0);
+  const [exportStage, setExportStage] = useState<string>("");
   
   // Helper functions to check permissions
   const canEditInspection = (userRole: UserRole | undefined) => {
@@ -541,7 +547,12 @@ export function OverheadLineInspectionsTable({
     link.click();
   };
 
-  const exportAllToCSV = () => {
+  const exportAllToCSV = async () => {
+    try {
+      setIsExporting(true);
+      setExportType("csv");
+      // Allow UI to render the spinner before heavy work
+      await new Promise((r) => setTimeout(r, 0));
     const dataToExport = allInspections || inspections;
     const headers = [
       'Region', 'District', 'Feeder Name', 'Voltage Level', 'Reference Pole',
@@ -635,11 +646,24 @@ export function OverheadLineInspectionsTable({
     link.href = URL.createObjectURL(blob);
     link.download = 'all-network-inspections.csv';
     link.click();
+    } catch (error) {
+      console.error('Error exporting all to CSV:', error);
+      toast.error('Failed to generate CSV. Please try again.');
+    } finally {
+      setIsExporting(false);
+      setExportType(null);
+    }
   };
 
   const exportAllToExcel = async () => {
     try {
       console.log('Starting Excel export...');
+      setIsExporting(true);
+      setExportType("excel");
+      setExportPercent(0);
+      setExportStage('Preparing...');
+      // Allow UI to render the spinner before heavy work
+      await new Promise((r) => setTimeout(r, 0));
       const dataToExport = allInspections || inspections;
       console.log('Data to export:', dataToExport.length, 'inspections');
       
@@ -649,29 +673,120 @@ export function OverheadLineInspectionsTable({
       }
       
       toast.loading('Generating Excel file...');
-      await exportOverheadLineInspectionsToExcel(dataToExport);
+      await exportOverheadLineInspectionsToExcel(dataToExport, 'network-inspections.xlsx', (percent, info) => {
+        setExportPercent(percent);
+        if (info?.stage) setExportStage(info.stage);
+      });
       toast.dismiss();
       toast.success('Excel file generated successfully!');
     } catch (error) {
       console.error('Error exporting to Excel:', error);
       toast.dismiss();
       toast.error('Failed to generate Excel file. Please try again.');
+    } finally {
+      setIsExporting(false);
+      setExportType(null);
+      setExportStage("");
+      setExportPercent(0);
     }
   };
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-end">
-        <Button onClick={exportAllToCSV} variant="outline">
-          <FileDown className="mr-2 h-4 w-4" />
-          Export All to CSV
+      <div className="flex flex-col sm:flex-row justify-end items-stretch sm:items-center gap-2">
+        <Button onClick={exportAllToCSV} variant="outline" disabled={isExporting} className="w-full sm:w-auto">
+          {isExporting && exportType === 'csv' ? (
+            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+          ) : (
+            <FileDown className="mr-2 h-4 w-4" />
+          )}
+          {isExporting && exportType === 'csv' ? 'Exporting CSV...' : 'Export All to CSV'}
         </Button>
-        <Button onClick={exportAllToExcel} variant="outline" className="ml-2">
-          <FileDown className="mr-2 h-4 w-4" />
-          Export All to Excel
+        <Button onClick={exportAllToExcel} variant="outline" disabled={isExporting} className="w-full sm:w-auto">
+          {isExporting && exportType === 'excel' ? (
+            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+          ) : (
+            <FileDown className="mr-2 h-4 w-4" />
+          )}
+          {isExporting && exportType === 'excel' ? 'Exporting Excel...' : 'Export All to Excel'}
         </Button>
+        {isExporting && (
+          <div className="flex items-center gap-2 sm:min-w-[240px] sm:ml-2">
+            <Progress value={exportPercent} className="w-full sm:w-48" />
+            <span className="text-sm text-muted-foreground whitespace-nowrap">{exportPercent}%</span>
+          </div>
+        )}
       </div>
-      <div className="rounded-md border">
+      {/* Mobile card list (small screens) */}
+      <div className="block md:hidden space-y-3">
+        {currentInspections.length === 0 && (
+          <div className="text-center py-8 text-muted-foreground text-sm">No inspections found</div>
+        )}
+        {currentInspections.map((inspection) => {
+          // Calculate feeder length for this feeder using allInspections
+          let feederLength = 0;
+          if (allInspections) {
+            feederLength = calculateFeederLengthForFeeder(allInspections, inspection.feederName) / 1000;
+          }
+          return (
+            <Card key={inspection.id} className="shadow-sm">
+              <CardHeader className="py-3">
+                <div className="flex items-center justify-between gap-3">
+                  <CardTitle className="text-base font-semibold truncate">{inspection.feederName}</CardTitle>
+                  <Badge className="shrink-0">
+                    {inspection.status ? inspection.status.charAt(0).toUpperCase() + inspection.status.slice(1) : "Unknown"}
+                  </Badge>
+                </div>
+                <div className="mt-1 text-xs text-muted-foreground flex items-center gap-2">
+                  <span>{getDisplayDate(inspection)}</span>
+                  {inspection.isOffline && (
+                    <Badge variant="outline" className="text-[10px] border-orange-300 text-orange-600 bg-orange-50">
+                      <Database className="h-3 w-3 mr-1" />
+                      Offline
+                    </Badge>
+                  )}
+                </div>
+              </CardHeader>
+              <CardContent className="pt-0 pb-3">
+                <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
+                  <div className="text-muted-foreground">Region</div>
+                  <div className="text-right">{inspection.region || "Unknown"}</div>
+                  <div className="text-muted-foreground">District</div>
+                  <div className="text-right">{inspection.district || "Unknown"}</div>
+                  <div className="text-muted-foreground">Voltage</div>
+                  <div className="text-right">{inspection.voltageLevel}</div>
+                  <div className="text-muted-foreground">Ref. Pole</div>
+                  <div className="text-right">{inspection.referencePole}</div>
+                  <div className="text-muted-foreground">Length (km)</div>
+                  <div className="text-right">{feederLength > 0 ? feederLength.toFixed(2) : '-'}</div>
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <Button size="sm" variant="secondary" onClick={() => onView(inspection)}>View</Button>
+                  <Button size="sm" variant="outline" onClick={() => exportToPDF(inspection)}>
+                    <Download className="mr-2 h-4 w-4" /> PDF
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => exportToCSV(inspection)}>
+                    <FileDown className="mr-2 h-4 w-4" /> CSV
+                  </Button>
+                  {canEditInspection(userRole as UserRole) && (
+                    <Button size="sm" onClick={() => onEdit(inspection)}>
+                      <FileEdit className="mr-2 h-4 w-4" /> Edit
+                    </Button>
+                  )}
+                  {canDeleteInspection(userRole as UserRole) && (
+                    <Button size="sm" variant="destructive" onClick={() => onDelete(inspection)}>
+                      <Trash2 className="mr-2 h-4 w-4" /> Delete
+                    </Button>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
+
+      {/* Desktop table (md and up) */}
+      <div className="rounded-md border overflow-x-auto hidden md:block">
         <Table>
           <TableHeader>
             <TableRow>

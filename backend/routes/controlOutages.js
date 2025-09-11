@@ -174,23 +174,33 @@ router.post('/', requireAuth(), requireRole(['system_admin', 'global_engineer', 
 });
 
 // PUT (update)
-router.put('/:id', requireRole(['system_admin', 'global_engineer', 'regional_engineer', 'project_engineer', 'district_engineer', 'regional_general_manager', 'district_manager', 'ict', 'technician']), async (req, res) => {
+router.put('/:id', requireAuth(), requireRole(['system_admin', 'global_engineer', 'regional_engineer', 'project_engineer', 'district_engineer', 'regional_general_manager', 'district_manager', 'ict', 'technician']), async (req, res) => {
   try {
     const { id } = req.params;
-    const { resource } = await container.item(id, id).replace(req.body);
+    console.log('[ControlOutages] PUT request for ID:', id);
+    console.log('[ControlOutages] Request body:', JSON.stringify(req.body, null, 2));
+    // Ensure the document contains the required id property for Cosmos replace
+    const updatedDoc = { ...req.body, id };
+    
+    const { resource } = await container.item(id, id).replace(updatedDoc);
+    console.log('[ControlOutages] Update successful for ID:', id);
     res.json(resource);
   } catch (err) {
+    console.error('[ControlOutages] Update error for ID:', req.params.id, err);
     res.status(500).json({ error: err.message });
   }
 });
 
 // DELETE
-router.delete('/:id', requireRole(['system_admin', 'global_engineer', 'regional_engineer', 'project_engineer', 'district_engineer', 'regional_general_manager', 'district_manager', 'ict', 'technician']), async (req, res) => {
+router.delete('/:id', requireAuth(), requireRole(['system_admin', 'global_engineer', 'regional_engineer', 'project_engineer', 'district_engineer', 'regional_general_manager', 'district_manager', 'ict', 'technician']), async (req, res) => {
   try {
     const { id } = req.params;
+    console.log('[ControlOutages] DELETE request for ID:', id);
     await container.item(id, id).delete();
+    console.log('[ControlOutages] Delete successful for ID:', id);
     res.status(204).end();
   } catch (err) {
+    console.error('[ControlOutages] Delete error for ID:', req.params.id, err);
     res.status(500).json({ error: err.message });
   }
 });

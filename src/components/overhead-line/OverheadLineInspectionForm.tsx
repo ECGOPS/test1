@@ -26,6 +26,7 @@ import { FeederService } from "@/services/FeederService";
 import { processImageWithMetadata, captureImageWithMetadata } from "@/utils/imageUtils";
 import { PhotoService } from "@/services/PhotoService";
 import { OfflineBadge } from '@/components/common/OfflineBadge';
+import { createSanitizedInputHandler, sanitizeFormData } from '@/utils/inputSanitization';
 
 interface OverheadLineInspectionFormProps {
   inspection?: NetworkInspection | null;
@@ -86,6 +87,23 @@ export function OverheadLineInspectionForm({ inspection, onSubmit, onCancel }: O
   const [gpsAccuracy, setGpsAccuracy] = useState<number | undefined>(undefined);
   
   const feederService = FeederService.getInstance();
+
+  // Helper function for sanitized input changes
+  const handleSanitizedInputChange = (field: string, value: string) => {
+    const sanitizedValue = sanitizeFormData({ [field]: value })[field];
+    setFormData(prev => ({ ...prev, [field]: sanitizedValue }));
+  };
+
+  const handleSanitizedNestedChange = (parentField: string, childField: string, value: string) => {
+    const sanitizedValue = sanitizeFormData({ [childField]: value })[childField];
+    setFormData(prev => ({
+      ...prev,
+      [parentField]: {
+        ...prev[parentField as keyof NetworkInspection],
+        [childField]: sanitizedValue
+      }
+    }));
+  };
 
   const defaultInsulatorCondition = {
     insulatorType: "",
@@ -845,7 +863,7 @@ export function OverheadLineInspectionForm({ inspection, onSubmit, onCancel }: O
             <Input
               id="referencePole"
               value={formData.referencePole}
-              onChange={(e) => setFormData({ ...formData, referencePole: e.target.value })}
+              onChange={(e) => handleSanitizedInputChange('referencePole', e.target.value)}
               placeholder="Enter reference pole"
             />
           </div>
@@ -907,7 +925,7 @@ export function OverheadLineInspectionForm({ inspection, onSubmit, onCancel }: O
               type="text"
               placeholder="Enter location description (optional)"
               value={formData.location || ''}
-              onChange={e => setFormData({ ...formData, location: e.target.value })}
+              onChange={e => handleSanitizedInputChange('location', e.target.value)}
             />
           </div>
         </div>
@@ -926,7 +944,7 @@ export function OverheadLineInspectionForm({ inspection, onSubmit, onCancel }: O
             <Input
               id="poleId"
               value={formData.poleId}
-              onChange={(e) => setFormData({ ...formData, poleId: e.target.value })}
+              onChange={(e) => handleSanitizedInputChange('poleId', e.target.value)}
               placeholder="Enter pole ID"
             />
           </div>
@@ -1063,7 +1081,7 @@ export function OverheadLineInspectionForm({ inspection, onSubmit, onCancel }: O
             <Textarea
               id="poleNotes"
               value={formData.poleCondition.notes}
-              onChange={(e) => setFormData({ ...formData, poleCondition: { ...formData.poleCondition, notes: e.target.value } })}
+              onChange={(e) => handleSanitizedNestedChange('poleCondition', 'notes', e.target.value)}
             />
           </div>
         </div>
@@ -1825,7 +1843,7 @@ export function OverheadLineInspectionForm({ inspection, onSubmit, onCancel }: O
         <div className="space-y-2">
           <Textarea
             value={formData.additionalNotes}
-            onChange={(e) => setFormData({ ...formData, additionalNotes: e.target.value })}
+            onChange={(e) => handleSanitizedInputChange('additionalNotes', e.target.value)}
             placeholder="Enter any additional observations or notes..."
             className="min-h-[100px]"
           />

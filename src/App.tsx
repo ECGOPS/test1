@@ -358,6 +358,19 @@ function App() {
                         </ProtectedRoute>
                       } />
 
+                      {/* Fault Management Routes */}
+                      <Route path="/edit-op5-fault/:id" element={
+                        <ProtectedRoute requiredFeature="fault_reporting">
+                          <EditOP5FaultPage />
+                        </ProtectedRoute>
+                      } />
+
+                      <Route path="/edit-control-outage/:id" element={
+                        <ProtectedRoute requiredFeature="fault_reporting">
+                          <EditControlOutagePage />
+                        </ProtectedRoute>
+                      } />
+
                         {/* Redirect old URL pattern to new one for backward compatibility */}
                         <Route path="/test/security" element={
                           <Navigate to="/system-admin/security-test" replace />

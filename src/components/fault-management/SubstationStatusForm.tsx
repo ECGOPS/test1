@@ -25,6 +25,7 @@ import { processImageWithMetadata, captureImageWithMetadata } from "@/utils/imag
 import { PhotoService } from "@/services/PhotoService";
 import { OfflineBadge } from '@/components/common/OfflineBadge';
 import { PhotoCapture } from '@/components/common/PhotoCapture';
+import { createSanitizedInputHandler, sanitizeFormData } from '@/utils/inputSanitization';
 
 interface SubstationStatusFormProps {
   substationStatus?: SubstationStatus | null;
@@ -64,6 +65,8 @@ export function SubstationStatusForm({ substationStatus, onSubmit, onCancel }: S
   const [isCapturing, setIsCapturing] = useState(false);
   
   const photoService = PhotoService.getInstance();
+  
+  const isDistrictScopedUser = !!user && (user.role === "district_engineer" || user.role === "district_manager" || user.role === "technician");
 
   // Helper function to determine if an image is base64 or URL
   const isBase64Image = (image: string): boolean => {
@@ -100,15 +103,15 @@ export function SubstationStatusForm({ substationStatus, onSubmit, onCancel }: S
       substationName: substationStatus?.substationName || "",
       rating: substationStatus?.rating || "",
       transformerType: substationStatus?.transformerType || "PMT",
-             transformerConditions: {
-         namePlate: substationStatus?.transformerConditions?.namePlate || false,
-         oilLeakage: substationStatus?.transformerConditions?.oilLeakage || "no",
-         bushing: substationStatus?.transformerConditions?.bushing || "intact",
+      transformerConditions: {
+        namePlate: substationStatus?.transformerConditions?.namePlate || false,
+        oilLeakage: substationStatus?.transformerConditions?.oilLeakage || "no",
+        bushing: substationStatus?.transformerConditions?.bushing || "intact",
          notes: substationStatus?.transformerConditions?.notes || "",
          photos: substationStatus?.transformerConditions?.photos || [],
          namePlatePhotos: substationStatus?.transformerConditions?.namePlatePhotos || []
-       },
-             fuseConditions: {
+      },
+      fuseConditions: {
          fuseType: substationStatus?.fuseConditions?.fuseType || "intact",
         fuseHolder: substationStatus?.fuseConditions?.fuseHolder || "intact",
         notes: substationStatus?.fuseConditions?.notes || "",
@@ -124,11 +127,32 @@ export function SubstationStatusForm({ substationStatus, onSubmit, onCancel }: S
       afterImages: substationStatus?.afterImages || []
     };
 
-    // Set region and district based on user role
+    // Set region and district based on user role, prefer IDs
     if (user) {
-      if ((user.role === "district_engineer" || user.role === "district_manager" || user.role === "technician") && user.region && user.district) {
-        defaultFormData.region = user.region;
-        defaultFormData.district = user.district;
+      const resolveRegionId = () => {
+        if (user.regionId) return user.regionId;
+        if (user.region) {
+          const match = regions.find(r => r.id === user.region || r.name === user.region);
+          return match?.id || "";
+        }
+        return "";
+      };
+      const resolvedRegionId = resolveRegionId();
+
+      const resolveDistrictId = () => {
+        if (user.districtId) return user.districtId;
+        if (user.district) {
+          // Try to match by id or name within the resolved region if available
+          const pool = resolvedRegionId ? districts.filter(d => d.regionId === resolvedRegionId) : districts;
+          const match = pool.find(d => d.id === user.district || d.name === user.district);
+          return match?.id || "";
+        }
+        return "";
+      };
+
+      if ((user.role === "district_engineer" || user.role === "district_manager" || user.role === "technician")) {
+        defaultFormData.region = resolvedRegionId || defaultFormData.region;
+        defaultFormData.district = resolveDistrictId() || defaultFormData.district;
       }
     }
 
@@ -136,6 +160,26 @@ export function SubstationStatusForm({ substationStatus, onSubmit, onCancel }: S
   });
 
   const [filteredDistricts, setFilteredDistricts] = useState<typeof districts>([]);
+
+  // Ensure region/district are set to IDs once user and lists are available
+  useEffect(() => {
+    if (!user) return;
+    // Only correct if currently empty or appears to be a name not matching an ID
+    const needsRegionFix = !!user && (!formData.region || !regions.find(r => r.id === formData.region));
+    const needsDistrictFix = !!user && (!formData.district || !districts.find(d => d.id === formData.district));
+    if (!needsRegionFix && !needsDistrictFix) return;
+
+    const regionId = user.regionId || (user.region ? (regions.find(r => r.id === user.region || r.name === user.region)?.id || "") : "");
+    const districtId = user.districtId || (user.district ? (districts.find(d => d.id === user.district || d.name === user.district)?.id || "") : "");
+
+    if (regionId || districtId) {
+      setFormData(prev => ({
+        ...prev,
+        region: regionId || prev.region,
+        district: districtId || prev.district
+      }));
+    }
+  }, [user, regions, districts]);
 
   useEffect(() => {
     if (formData.region) {
@@ -286,9 +330,14 @@ export function SubstationStatusForm({ substationStatus, onSubmit, onCancel }: S
   };
 
   const handleInputChange = (field: string, value: any) => {
+    // Sanitize the input value if it's a string
+    const sanitizedValue = typeof value === 'string' 
+      ? sanitizeFormData({ [field]: value })[field]
+      : value;
+    
     setFormData(prev => ({
       ...prev,
-      [field]: value
+      [field]: sanitizedValue
     }));
   };
 
@@ -672,15 +721,15 @@ export function SubstationStatusForm({ substationStatus, onSubmit, onCancel }: S
               substationName: "",
               rating: "",
               transformerType: "PMT",
-                             transformerConditions: {
-                 namePlate: false,
-                 oilLeakage: "no",
-                 bushing: "intact",
+              transformerConditions: {
+                namePlate: false,
+                oilLeakage: "no",
+                bushing: "intact",
                  notes: "",
                  photos: [],
                  namePlatePhotos: []
-               },
-                             fuseConditions: {
+              },
+              fuseConditions: {
                  fuseType: "intact",
                 fuseHolder: "intact",
                 notes: "",
@@ -805,6 +854,7 @@ export function SubstationStatusForm({ substationStatus, onSubmit, onCancel }: S
                   value={formData.region}
                   onValueChange={(value) => handleInputChange("region", value)}
                   required
+                  disabled={isDistrictScopedUser}
                 >
                   <SelectTrigger>
                     <SelectValue placeholder="Select region" />
@@ -825,7 +875,7 @@ export function SubstationStatusForm({ substationStatus, onSubmit, onCancel }: S
                   value={formData.district}
                   onValueChange={(value) => handleInputChange("district", value)}
                   required
-                  disabled={!formData.region}
+                  disabled={isDistrictScopedUser || !formData.region}
                 >
                   <SelectTrigger>
                     <SelectValue placeholder="Select district/section" />
@@ -981,24 +1031,24 @@ export function SubstationStatusForm({ substationStatus, onSubmit, onCancel }: S
           </CardContent>
         </Card>
 
-                 {/* Transformer Conditions */}
-         <Card>
-           <CardHeader>
-             <CardTitle>Transformer Conditions</CardTitle>
-             <CardDescription>Assess the current state of the transformer</CardDescription>
-           </CardHeader>
-           <CardContent className="space-y-4">
-             <div className="space-y-4">
+        {/* Transformer Conditions */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Transformer Conditions</CardTitle>
+            <CardDescription>Assess the current state of the transformer</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-4">
                                <div className="space-y-3">
-                  <div className="flex items-center space-x-2">
-                    <Checkbox
-                      id="namePlate"
-                      checked={formData.transformerConditions.namePlate}
-                      onCheckedChange={(checked) => 
-                        handleNestedChange("transformerConditions", "namePlate", checked)
-                      }
-                    />
-                    <Label htmlFor="namePlate">Name Plate Present</Label>
+              <div className="flex items-center space-x-2">
+                <Checkbox
+                  id="namePlate"
+                  checked={formData.transformerConditions.namePlate}
+                  onCheckedChange={(checked) => 
+                    handleNestedChange("transformerConditions", "namePlate", checked)
+                  }
+                />
+                <Label htmlFor="namePlate">Name Plate Present</Label>
                   </div>
 
                   {/* Name Plate Photos - Show when Name Plate is checked OR when photos exist */}
@@ -1026,25 +1076,25 @@ export function SubstationStatusForm({ substationStatus, onSubmit, onCancel }: S
                       />
                     </div>
                   )}
-                </div>
+              </div>
 
-               <div>
-                 <Label htmlFor="oilLeakage">Oil Leakage</Label>
-                 <Select
-                   value={formData.transformerConditions.oilLeakage}
-                   onValueChange={(value) => 
-                     handleNestedChange("transformerConditions", "oilLeakage", value)
-                   }
-                 >
-                   <SelectTrigger>
-                     <SelectValue placeholder="Select oil leakage status" />
-                   </SelectTrigger>
-                   <SelectContent>
-                     <SelectItem value="yes">Yes</SelectItem>
-                     <SelectItem value="no">No</SelectItem>
-                   </SelectContent>
-                 </Select>
-               </div>
+              <div>
+                <Label htmlFor="oilLeakage">Oil Leakage</Label>
+                <Select
+                  value={formData.transformerConditions.oilLeakage}
+                  onValueChange={(value) => 
+                    handleNestedChange("transformerConditions", "oilLeakage", value)
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select oil leakage status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="yes">Yes</SelectItem>
+                    <SelectItem value="no">No</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
 
                                {/* Oil Leakage Photos - Show when Oil Leakage is "yes" OR when photos exist */}
                 {(formData.transformerConditions.oilLeakage === "yes" || (formData.transformerConditions.photos && formData.transformerConditions.photos.length > 0)) && (
@@ -1072,41 +1122,41 @@ export function SubstationStatusForm({ substationStatus, onSubmit, onCancel }: S
                   </div>
                 )}
 
-               <div>
-                 <Label htmlFor="bushing">Bushing Condition</Label>
-                 <Select
-                   value={formData.transformerConditions.bushing}
-                   onValueChange={(value) => 
-                     handleNestedChange("transformerConditions", "bushing", value)
-                   }
-                 >
-                   <SelectTrigger>
-                     <SelectValue placeholder="Select bushing condition" />
-                   </SelectTrigger>
-                   <SelectContent>
-                     <SelectItem value="broken">Broken</SelectItem>
-                     <SelectItem value="cracked">Cracked</SelectItem>
-                     <SelectItem value="leaking_oil">Leaking Oil</SelectItem>
-                     <SelectItem value="intact">Intact</SelectItem>
-                   </SelectContent>
-                 </Select>
-               </div>
+              <div>
+                <Label htmlFor="bushing">Bushing Condition</Label>
+                <Select
+                  value={formData.transformerConditions.bushing}
+                  onValueChange={(value) => 
+                    handleNestedChange("transformerConditions", "bushing", value)
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select bushing condition" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="broken">Broken</SelectItem>
+                    <SelectItem value="cracked">Cracked</SelectItem>
+                    <SelectItem value="leaking_oil">Leaking Oil</SelectItem>
+                    <SelectItem value="intact">Intact</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
 
-               <div>
-                 <Label htmlFor="transformerNotes">Transformer Notes</Label>
-                 <Textarea
-                   id="transformerNotes"
-                   value={formData.transformerConditions.notes}
-                   onChange={(e) => 
-                     handleNestedChange("transformerConditions", "notes", e.target.value)
-                   }
-                   placeholder="Add notes about transformer conditions..."
-                   rows={3}
-                 />
-               </div>
-             </div>
-           </CardContent>
-         </Card>
+              <div>
+                <Label htmlFor="transformerNotes">Transformer Notes</Label>
+                <Textarea
+                  id="transformerNotes"
+                  value={formData.transformerConditions.notes}
+                  onChange={(e) => 
+                    handleNestedChange("transformerConditions", "notes", e.target.value)
+                  }
+                  placeholder="Add notes about transformer conditions..."
+                  rows={3}
+                />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
 
         {/* Fuse Conditions */}
         <Card>
@@ -1116,23 +1166,23 @@ export function SubstationStatusForm({ substationStatus, onSubmit, onCancel }: S
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-4">
-                             <div>
+              <div>
                  <Label htmlFor="fuseType">Fuse Status</Label>
-                 <Select
-                   value={formData.fuseConditions.fuseType}
-                   onValueChange={(value) => 
-                     handleNestedChange("fuseConditions", "fuseType", value)
-                   }
-                 >
-                   <SelectTrigger>
+                <Select
+                  value={formData.fuseConditions.fuseType}
+                  onValueChange={(value) => 
+                    handleNestedChange("fuseConditions", "fuseType", value)
+                  }
+                >
+                  <SelectTrigger>
                      <SelectValue placeholder="Select fuse status" />
-                   </SelectTrigger>
-                   <SelectContent>
-                     <SelectItem value="linked">Linked</SelectItem>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="linked">Linked</SelectItem>
                      <SelectItem value="intact">Intact</SelectItem>
-                   </SelectContent>
-                 </Select>
-               </div>
+                  </SelectContent>
+                </Select>
+              </div>
 
               <div>
                 <Label htmlFor="fuseHolder">Fuse Holder Condition</Label>
