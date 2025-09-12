@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Test Offline Functionality - ECG NMS</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            min-height: 100vh;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 40px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 20px;
+            backdrop-filter: blur(10px);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+        }
+        .logo {
+            width: 80px;
+            height: 80px;
+            margin: 0 auto 20px;
+            background: white;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            font-weight: bold;
+            color: #667eea;
+        }
+        h1 {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .test-section {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 20px;
+            margin: 20px 0;
+            border-radius: 10px;
+            border-left: 4px solid rgba(255, 255, 255, 0.5);
+        }
+        .btn {
+            background: rgba(255, 255, 255, 0.2);
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            color: white;
+            padding: 12px 30px;
+            border-radius: 25px;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-decoration: none;
+            display: inline-block;
+            margin: 10px 5px;
+        }
+        .btn:hover {
+            background: rgba(255, 255, 255, 0.3);
+            border-color: rgba(255, 255, 255, 0.5);
+        }
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        .status {
+            padding: 15px;
+            border-radius: 10px;
+            margin: 10px 0;
+            font-weight: 500;
+        }
+        .status.success {
+            background: rgba(76, 175, 80, 0.3);
+            border: 1px solid rgba(76, 175, 80, 0.5);
+        }
+        .status.warning {
+            background: rgba(255, 152, 0, 0.3);
+            border: 1px solid rgba(255, 152, 0, 0.5);
+        }
+        .status.error {
+            background: rgba(244, 67, 54, 0.3);
+            border: 1px solid rgba(244, 67, 54, 0.5);
+        }
+        .status.info {
+            background: rgba(33, 150, 243, 0.3);
+            border: 1px solid rgba(33, 150, 243, 0.5);
+        }
+        .test-results {
+            margin-top: 20px;
+            padding: 15px;
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 10px;
+            font-family: monospace;
+            font-size: 0.9rem;
+            white-space: pre-wrap;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        .step {
+            margin: 15px 0;
+            padding: 15px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 8px;
+        }
+        .step-number {
+            background: rgba(255, 255, 255, 0.2);
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            margin-right: 15px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="logo">ECG</div>
+        <h1>Test Offline Functionality</h1>
+        
+        <div class="test-section">
+            <h3>Current Status</h3>
+            <div id="connectionStatus" class="status info">
+                Checking connection status...
+            </div>
+            <div id="serviceWorkerStatus" class="status info">
+                Checking service worker status...
+            </div>
+            <div id="cacheStatus" class="status info">
+                Checking cache status...
+            </div>
+        </div>
+
+        <div class="test-section">
+            <h3>Test Steps</h3>
+            
+            <div class="step">
+                <span class="step-number">1</span>
+                <strong>Check Online Status</strong>
+                <p>Make sure you're online and the app has cached resources.</p>
+                <button class="btn" onclick="checkOnlineStatus()">Check Status</button>
+            </div>
+
+            <div class="step">
+                <span class="step-number">2</span>
+                <strong>Test Module Loading</strong>
+                <p>Test if dynamic modules can be loaded properly.</p>
+                <button class="btn" onclick="testModuleLoading()">Test Modules</button>
+            </div>
+
+            <div class="step">
+                <span class="step-number">3</span>
+                <strong>Simulate Offline</strong>
+                <p>Use DevTools to simulate offline mode and test functionality.</p>
+                <button class="btn" onclick="simulateOffline()">Guide Me</button>
+            </div>
+
+            <div class="step">
+                <span class="step-number">4</span>
+                <strong>Test Offline Navigation</strong>
+                <p>Navigate to different pages while offline.</p>
+                <button class="btn" onclick="testOfflineNavigation()">Test Navigation</button>
+            </div>
+        </div>
+
+        <div class="test-section">
+            <h3>Test Results</h3>
+            <div id="testResults" class="test-results">
+                Click the test buttons above to see results here...
+            </div>
+            <button class="btn" onclick="clearResults()">Clear Results</button>
+        </div>
+
+        <div class="test-section">
+            <h3>Quick Actions</h3>
+            <a href="/" class="btn">Go to Main App</a>
+            <button class="btn" onclick="clearAllCaches()">Clear All Caches</button>
+            <button class="btn" onclick="reloadApp()">Reload App</button>
+        </div>
+    </div>
+
+    <script>
+        let testResults = [];
+
+        function log(message, type = 'info') {
+            const timestamp = new Date().toLocaleTimeString();
+            const logMessage = `[${timestamp}] ${message}`;
+            testResults.push({ message: logMessage, type });
+            updateResults();
+            console.log(logMessage);
+        }
+
+        function updateResults() {
+            const resultsDiv = document.getElementById('testResults');
+            resultsDiv.innerHTML = testResults.map(result => 
+                `<div class="status ${result.type}">${result.message}</div>`
+            ).join('');
+            resultsDiv.scrollTop = resultsDiv.scrollHeight;
+        }
+
+        function clearResults() {
+            testResults = [];
+            updateResults();
+        }
+
+        async function checkOnlineStatus() {
+            log('Checking online status...', 'info');
+            
+            // Check connection
+            const isOnline = navigator.onLine;
+            log(`Connection: ${isOnline ? 'Online' : 'Offline'}`, isOnline ? 'success' : 'warning');
+            
+            // Check service worker
+            if ('serviceWorker' in navigator) {
+                try {
+                    const registration = await navigator.serviceWorker.ready;
+                    log('Service Worker: Active', 'success');
+                    
+                    // Check cache
+                    const cacheNames = await caches.keys();
+                    log(`Caches found: ${cacheNames.length}`, cacheNames.length > 0 ? 'success' : 'warning');
+                    
+                    for (const cacheName of cacheNames) {
+                        const cache = await caches.open(cacheName);
+                        const keys = await cache.keys();
+                        log(`  - ${cacheName}: ${keys.length} items`, 'info');
+                    }
+                } catch (error) {
+                    log(`Service Worker Error: ${error.message}`, 'error');
+                }
+            } else {
+                log('Service Worker: Not supported', 'error');
+            }
+        }
+
+        async function testModuleLoading() {
+            log('Testing module loading...', 'info');
+            
+            try {
+                // Test loading a simple module
+                const response = await fetch('/src/main.tsx');
+                if (response.ok) {
+                    log('Main module: Loadable', 'success');
+                } else {
+                    log(`Main module: Failed (${response.status})`, 'error');
+                }
+            } catch (error) {
+                log(`Module loading error: ${error.message}`, 'error');
+            }
+
+            // Test dynamic import
+            try {
+                log('Testing dynamic import...', 'info');
+                // This would normally be a dynamic import, but we'll simulate it
+                const testUrl = '/src/pages/HomePage.tsx';
+                const response = await fetch(testUrl);
+                if (response.ok) {
+                    log('Dynamic import: Ready', 'success');
+                } else {
+                    log(`Dynamic import: Failed (${response.status})`, 'error');
+                }
+            } catch (error) {
+                log(`Dynamic import error: ${error.message}`, 'error');
+            }
+        }
+
+        function simulateOffline() {
+            log('To simulate offline mode:', 'info');
+            log('1. Open DevTools (F12)', 'info');
+            log('2. Go to Network tab', 'info');
+            log('3. Check "Offline" checkbox', 'info');
+            log('4. Try navigating the app', 'info');
+            log('5. Uncheck "Offline" to go back online', 'info');
+        }
+
+        function testOfflineNavigation() {
+            log('Testing offline navigation...', 'info');
+            log('Make sure you are offline (use DevTools)', 'warning');
+            
+            const testRoutes = [
+                '/',
+                '/dashboard',
+                '/asset-management',
+                '/load-monitoring',
+                '/analytics'
+            ];
+            
+            testRoutes.forEach(route => {
+                log(`Testing route: ${route}`, 'info');
+                // In a real test, you would navigate to these routes
+            });
+        }
+
+        async function clearAllCaches() {
+            log('Clearing all caches...', 'warning');
+            
+            try {
+                if ('caches' in window) {
+                    const cacheNames = await caches.keys();
+                    for (const cacheName of cacheNames) {
+                        await caches.delete(cacheName);
+                        log(`Deleted cache: ${cacheName}`, 'success');
+                    }
+                    log('All caches cleared successfully', 'success');
+                } else {
+                    log('Cache API not supported', 'error');
+                }
+            } catch (error) {
+                log(`Error clearing caches: ${error.message}`, 'error');
+            }
+        }
+
+        function reloadApp() {
+            log('Reloading app...', 'info');
+            window.location.reload();
+        }
+
+        // Auto-check status on load
+        window.addEventListener('load', () => {
+            setTimeout(checkOnlineStatus, 1000);
+        });
+
+        // Monitor connection changes
+        window.addEventListener('online', () => {
+            log('Connection restored!', 'success');
+            setTimeout(checkOnlineStatus, 1000);
+        });
+
+        window.addEventListener('offline', () => {
+            log('Connection lost - offline mode', 'warning');
+        });
+    </script>
+</body>
+</html>

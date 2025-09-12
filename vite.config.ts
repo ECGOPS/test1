@@ -57,71 +57,122 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       // imagemin({ ... }) // Removed for security
-      // VitePWA({
-      //   registerType: 'autoUpdate',
-      //   includeAssets: ['favicon.ico', 'robots.txt', 'apple-touch-icon.png'],
-      //   manifest: {
-      //     name: 'FaultMaster',
-      //     short_name: 'FaultMaster',
-      //     description: 'FaultMaster - Fault Management System',
-      //     theme_color: '#ffffff',
-      //     icons: [
-      //       {
-      //         src: 'pwa-192x192.png',
-      //         sizes: '192x192',
-      //         type: 'image/png'
-      //       },
-      //       {
-      //         src: 'pwa-512x512.png',
-      //         sizes: '512x512',
-      //         type: 'image/png'
-      //       }
-      //     ]
-      //   },
-      //   workbox: {
-      //     globPatterns: ['**/*.{js,css,html,ico,png,svg,webp}'],
-      //     runtimeCaching: [
-      //       {
-      //         urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-      //         handler: 'CacheFirst',
-      //         options: {
-      //         cacheName: 'google-fonts-cache',
-      //         expiration: {
-      //           maxEntries: 10,
-      //           maxAgeSeconds: 60 * 60 * 24 * 365 // 1 year
-      //         },
-      //         cacheableResponse: {
-      //           statuses: [0, 200]
-      //         }
-      //       },
-      //       {
-      //         urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
-      //         handler: 'CacheFirst',
-      //         options: {
-      //           cacheName: 'gstatic-fonts-cache',
-      //           expiration: {
-      //             maxEntries: 10,
-      //             maxAgeSeconds: 60 * 60 * 24 * 365 // 1 year
-      //           },
-      //           cacheableResponse: {
-      //             statuses: [0, 200]
-      //           }
-      //         }
-      //       },
-      //       {
-      //         urlPattern: /\.(?:png|jpg|jpeg|svg|gif|webp)$/,
-      //         handler: 'CacheFirst',
-      //         options: {
-      //           cacheName: 'images-cache',
-      //           expiration: {
-      //             maxEntries: 60,
-      //             maxAgeSeconds: 60 * 60 * 24 * 30 // 30 days
-      //           }
-      //         }
-      //       }
-      //     ]
-      //   }
-      // })
+      VitePWA({
+        registerType: 'autoUpdate',
+        includeAssets: ['favicon.ico', 'robots.txt', 'ecg-images/ecg-logo.png'],
+        manifest: {
+          name: 'ECG Network Management System',
+          short_name: 'ECG NMS',
+          description: 'Comprehensive asset management and inspection system for ECG\'s electrical infrastructure',
+          theme_color: '#000000',
+          background_color: '#ffffff',
+          display: 'standalone',
+          orientation: 'portrait-primary',
+          scope: '/',
+          start_url: '/',
+          icons: [
+            {
+              src: 'ecg-images/ecg-logo.png',
+              sizes: '192x192',
+              type: 'image/png',
+              purpose: 'any maskable'
+            },
+            {
+              src: 'ecg-images/ecg-logo.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'any maskable'
+            }
+          ]
+        },
+        workbox: {
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,tsx,ts}'],
+          navigateFallback: '/index.html',
+          navigateFallbackDenylist: [/^\/api\//],
+          additionalManifestEntries: [
+            { url: '/', revision: null },
+            { url: '/asset-management', revision: null },
+            { url: '/load-monitoring', revision: null },
+            { url: '/analytics', revision: null },
+            { url: '/dashboard', revision: null },
+            { url: '/user-management', revision: null },
+            { url: '/fault-management', revision: null }
+          ],
+          skipWaiting: true,
+          clientsClaim: true,
+          cleanupOutdatedCaches: true,
+          runtimeCaching: [
+            {
+              urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'google-fonts-cache',
+                expiration: {
+                  maxEntries: 10,
+                  maxAgeSeconds: 60 * 60 * 24 * 365 // 1 year
+                },
+                cacheableResponse: {
+                  statuses: [0, 200]
+                }
+              }
+            },
+            {
+              urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'gstatic-fonts-cache',
+                expiration: {
+                  maxEntries: 10,
+                  maxAgeSeconds: 60 * 60 * 24 * 365 // 1 year
+                },
+                cacheableResponse: {
+                  statuses: [0, 200]
+                }
+              }
+            },
+            {
+              urlPattern: /\.(?:png|jpg|jpeg|svg|gif|webp)$/,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'images-cache',
+                expiration: {
+                  maxEntries: 60,
+                  maxAgeSeconds: 60 * 60 * 24 * 30 // 30 days
+                }
+              }
+            },
+            {
+              urlPattern: /^\/api\/.*/i,
+              handler: 'NetworkFirst',
+              options: {
+                cacheName: 'api-cache',
+                expiration: {
+                  maxEntries: 100,
+                  maxAgeSeconds: 60 * 60 * 24 // 1 day
+                },
+                cacheableResponse: {
+                  statuses: [0, 200]
+                },
+                networkTimeoutSeconds: 10
+              }
+            },
+            {
+              urlPattern: /\.(js|ts|tsx)$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'js-cache',
+                expiration: {
+                  maxEntries: 200,
+                  maxAgeSeconds: 60 * 60 * 24 * 30 // 30 days
+                },
+                cacheableResponse: {
+                  statuses: [0, 200]
+                }
+              }
+            }
+          ]
+        }
+      })
     ].filter(Boolean),
     resolve: {
       alias: {

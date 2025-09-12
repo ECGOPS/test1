@@ -10,6 +10,7 @@ const STATIC_FILES = [
   '/',
   '/index.html',
   '/manifest.json',
+  '/offline.html',
   '/ecg-images/ecg-logo.png',
   '/favicon.ico'
 ];
@@ -149,7 +150,7 @@ self.addEventListener('fetch', (event) => {
   } else if (url.pathname.startsWith('/api/')) {
     // Other API requests - network first, cache fallback
     event.respondWith(handleAPI(request));
-  } else if (url.pathname.startsWith('/src/') || url.pathname.endsWith('.js') || url.pathname.endsWith('.tsx')) {
+  } else if (url.pathname.startsWith('/src/') || url.pathname.endsWith('.js') || url.pathname.endsWith('.tsx') || url.pathname.endsWith('.ts')) {
     // JavaScript files - cache first, network fallback
     event.respondWith(handleJavaScript(request));
   } else if (url.pathname.startsWith('/ecg-images/') || url.pathname.endsWith('.png') || url.pathname.endsWith('.jpg') || url.pathname.endsWith('.jpeg') || url.pathname.endsWith('.gif') || url.pathname.endsWith('.webp')) {
@@ -211,10 +212,16 @@ async function handleAppShell(request) {
       return cachedResponse;
     }
     // Return offline page
-    return new Response(
-      '<html><body><h1>ECG NMS</h1><p>You are offline. Please check your connection.</p></body></html>',
-      { headers: { 'Content-Type': 'text/html' } }
-    );
+    return caches.match('/offline.html').then(response => {
+      if (response) {
+        return response;
+      }
+      // Fallback offline page
+      return new Response(
+        '<html><body><h1>ECG NMS</h1><p>You are offline. Please check your connection.</p></body></html>',
+        { headers: { 'Content-Type': 'text/html' } }
+      );
+    });
   }
 }
 
@@ -290,24 +297,99 @@ async function handleJavaScript(request) {
       return cachedResponse;
     }
     
-    // Try network
-    const networkResponse = await fetch(request);
-    if (networkResponse.ok) {
-      // Cache for future use
-      const cache = await caches.open(DYNAMIC_CACHE);
-      cache.put(request, networkResponse.clone());
-      console.log('[SW] Cached JavaScript:', request.url);
-    }
-    return networkResponse;
-  } catch (error) {
-    console.error('[SW] Failed to fetch JavaScript:', request.url, error);
+    // Try network with timeout
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 5000); // 5 second timeout
     
-    // Return offline fallback
+    try {
+      const networkResponse = await fetch(request, {
+        signal: controller.signal
+      });
+      clearTimeout(timeoutId);
+      
+      if (networkResponse.ok) {
+        // Cache for future use
+        const cache = await caches.open(DYNAMIC_CACHE);
+        cache.put(request, networkResponse.clone());
+        console.log('[SW] Cached JavaScript:', request.url);
+        return networkResponse;
+      } else {
+        console.log('[SW] Network response not ok for JavaScript:', request.url, networkResponse.status);
+        return networkResponse;
+      }
+    } catch (networkError) {
+      clearTimeout(timeoutId);
+      
+      if (networkError.name === 'AbortError') {
+        console.log('[SW] JavaScript request timed out:', request.url);
+      } else {
+        console.log('[SW] Network error for JavaScript:', request.url, networkError);
+      }
+      
+      // For dynamic imports, try to return a minimal module that won't break the app
+      if (request.url.includes('/src/pages/') || request.url.includes('/src/components/')) {
+        return new Response(
+          `// Offline fallback for ${request.url}
+          export default function OfflineComponent() {
+            return React.createElement('div', {
+              style: {
+                padding: '20px',
+                textAlign: 'center',
+                color: '#666',
+                border: '1px dashed #ccc',
+                borderRadius: '8px',
+                margin: '20px'
+              }
+            }, 'This component is not available offline. Please check your connection and refresh the page.');
+          }
+          
+          // Also export as default for different import patterns
+          if (typeof module !== 'undefined' && module.exports) {
+            module.exports = { default: OfflineComponent };
+          }`,
+          {
+            status: 200,
+            headers: { 
+              'Content-Type': 'application/javascript',
+              'Cache-Control': 'no-cache'
+            }
+          }
+        );
+      }
+      
+      // For other JavaScript files, return a simple fallback
+      return new Response(
+        `console.warn('Module ${request.url} not available offline');`,
+        {
+          status: 200,
+          headers: { 
+            'Content-Type': 'application/javascript',
+            'Cache-Control': 'no-cache'
+          }
+        }
+      );
+    }
+  } catch (error) {
+    console.error('[SW] Failed to handle JavaScript:', request.url, error);
+    
+    // Return a more robust offline fallback
     return new Response(
-      `console.log('Module ${request.url} not available offline');`,
+      `// Offline fallback for ${request.url}
+      console.warn('Module ${request.url} not available offline');
+      
+      // Try to prevent app crashes by providing minimal exports
+      if (typeof module !== 'undefined' && module.exports) {
+        module.exports = { default: () => null };
+      }
+      if (typeof window !== 'undefined') {
+        window.offlineModuleError = '${request.url}';
+      }`,
       {
         status: 200,
-        headers: { 'Content-Type': 'application/javascript' }
+        headers: { 
+          'Content-Type': 'application/javascript',
+          'Cache-Control': 'no-cache'
+        }
       }
     );
   }
@@ -494,6 +576,17 @@ self.addEventListener('message', (event) => {
 self.addEventListener('online', () => {
   console.log('[SW] Network connection restored');
   
+  // Notify all clients that connection is restored
+  self.clients.matchAll().then(clients => {
+    clients.forEach(client => {
+      client.postMessage({
+        type: 'ONLINE_STATUS_CHANGED',
+        online: true,
+        timestamp: Date.now()
+      });
+    });
+  });
+  
   // Trigger background sync
   self.registration.sync.register('sync-offline-data')
     .then(() => {
@@ -506,4 +599,15 @@ self.addEventListener('online', () => {
 
 self.addEventListener('offline', () => {
   console.log('[SW] Network connection lost');
+  
+  // Notify all clients that connection is lost
+  self.clients.matchAll().then(clients => {
+    clients.forEach(client => {
+      client.postMessage({
+        type: 'ONLINE_STATUS_CHANGED',
+        online: false,
+        timestamp: Date.now()
+      });
+    });
+  });
 }); 

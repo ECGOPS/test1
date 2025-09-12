@@ -10,9 +10,13 @@ import { DataProvider } from '@/contexts/DataContext';
 import { AudioProvider } from '@/contexts/AudioContext';
 import { OfflineProvider } from '@/contexts/OfflineContext';
 import { LoadMonitoringOfflineProvider } from '@/contexts/LoadMonitoringOfflineContext';
+// @ts-ignore
+import { registerSW } from 'virtual:pwa-register';
 
 import ProtectedRoute from '@/components/access-control/ProtectedRoute';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
+import ModuleErrorBoundary from '@/components/common/ModuleErrorBoundary';
+import ReactErrorBoundary from '@/components/common/ReactErrorBoundary';
 import { lazyLoadRoute } from './utils/routeUtils';
 import PWAInstallPrompt from '@/components/common/PWAInstallPrompt';
 import OfflineStatus from '@/components/common/OfflineStatus';
@@ -69,6 +73,90 @@ const SubstationStatusPage = lazyLoadRoute(() => import("./pages/fault-managemen
 // OfflineStatus component is now imported from @/components/common/OfflineStatus
 
 function App() {
+  // Register PWA service worker
+  useEffect(() => {
+    if ('serviceWorker' in navigator) {
+      registerSW({
+        onNeedRefresh() {
+          console.log('New content available, refresh needed');
+          // Show notification to user about available update
+          if (window.confirm('New version available! Refresh to update?')) {
+            window.location.reload();
+          }
+        },
+        onOfflineReady() {
+          console.log('App is ready to work offline');
+          // Show notification that app is ready for offline use
+          if (navigator.onLine) {
+            console.log('✅ App is now ready to work offline!');
+          }
+        },
+        onRegistered(registration) {
+          console.log('Service worker registered:', registration);
+          // Pre-cache important routes
+          if (registration && registration.active) {
+            const importantRoutes = [
+              '/asset-management',
+              '/load-monitoring', 
+              '/analytics',
+              '/dashboard',
+              '/user-management',
+              '/fault-management'
+            ];
+            
+            importantRoutes.forEach(route => {
+              registration.active?.postMessage({
+                type: 'CACHE_ROUTE',
+                url: route
+              });
+            });
+          }
+        },
+        onRegisterError(error) {
+          console.error('Service worker registration failed:', error);
+        }
+      });
+    }
+
+    // Listen for service worker messages
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', (event) => {
+        if (event.data && event.data.type === 'ONLINE_STATUS_CHANGED') {
+          console.log('Connection status changed:', event.data.online ? 'Online' : 'Offline');
+          
+          // If we just came back online, refresh the page to clear any cached errors
+          if (event.data.online && !navigator.onLine) {
+            console.log('Connection restored, refreshing page...');
+            setTimeout(() => {
+              window.location.reload();
+            }, 1000);
+          }
+        }
+      });
+    }
+
+    // Handle online/offline events
+    const handleOnline = () => {
+      console.log('Connection restored');
+      // Small delay to ensure service worker is ready
+      setTimeout(() => {
+        window.location.reload();
+      }, 500);
+    };
+
+    const handleOffline = () => {
+      console.log('Connection lost');
+    };
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
   return (
     <QueryClientProvider client={new QueryClient()}>
       <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
@@ -80,8 +168,10 @@ function App() {
                   <LoadMonitoringOfflineProvider>
                     <BrowserRouter>
                     <ErrorBoundary>
-                      <OfflineStatus />
-                    <Routes>
+                      <ReactErrorBoundary>
+                        <ModuleErrorBoundary>
+                          <OfflineStatus />
+                          <Routes>
                       {/* Public Routes */}
                       <Route path="/" element={<HomePage />} />
                       <Route path="/login" element={<LoginPage />} />
@@ -385,11 +475,13 @@ function App() {
 
                       {/* 404 Route */}
                       <Route path="*" element={<NotFound />} />
-                    </Routes>
-                  </ErrorBoundary>
-                  <Toaster />
-                  <Sonner />
-                  <PWAInstallPrompt />
+                          </Routes>
+                          <Toaster />
+                          <Sonner />
+                          <PWAInstallPrompt />
+                        </ModuleErrorBoundary>
+                      </ReactErrorBoundary>
+                    </ErrorBoundary>
                 </BrowserRouter>
                   </LoadMonitoringOfflineProvider>
                 </OfflineProvider>
