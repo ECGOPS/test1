@@ -165,11 +165,45 @@ export default function EditLoadMonitoringPage() {
   };
 
  const updateFeederLeg = (legId: string, field: keyof FeederLeg, value: string) => {
-    const numericValue = value === '' ? 0 : parseFloat(value);
+    // Validate input: maximum 3 digits before decimal point, preserve decimal places
+    const validateNumericInput = (input: string): string => {
+      if (input === '') return '';
+      
+      // Allow only numbers, decimal point, and minus sign
+      const cleanInput = input.replace(/[^0-9.-]/g, '');
+      
+      // Split by decimal point
+      const parts = cleanInput.split('.');
+      
+      // If there's a decimal point, limit integer part to 3 digits
+      if (parts.length === 2) {
+        const integerPart = parts[0];
+        const decimalPart = parts[1];
+        
+        // Limit integer part to 3 digits
+        if (integerPart.length > 3) {
+          return parts[0].substring(0, 3) + '.' + parts[1];
+        }
+        
+        return cleanInput;
+      } else if (parts.length === 1) {
+        // No decimal point, limit to 3 digits
+        if (cleanInput.length > 3) {
+          return cleanInput.substring(0, 3);
+        }
+        return cleanInput;
+      }
+      
+      return cleanInput;
+    };
+
+    const validatedValue = validateNumericInput(value);
+    const numericValue = validatedValue === '' ? 0 : parseFloat(validatedValue);
+    
     setFormData(prev => ({
       ...prev,
       feederLegs: prev.feederLegs?.map(leg =>
-        leg.id === legId ? { ...leg, [field]: isNaN(numericValue) ? value : numericValue } : leg
+        leg.id === legId ? { ...leg, [field]: isNaN(numericValue) ? validatedValue : numericValue } : leg
       ) || []
     }));
   };

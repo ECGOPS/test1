@@ -11,6 +11,7 @@ import { toast } from '@/components/ui/sonner';
 import { apiRequest } from '@/lib/api';
 import { useData } from '@/contexts/DataContext';
 import { User as UserIcon, Edit, Save, X } from 'lucide-react';
+import { Layout } from '@/components/layout/Layout';
 
 export default function UserProfilePage() {
   const { user, setUser } = useAzureADAuth();
@@ -136,75 +137,77 @@ export default function UserProfilePage() {
   };
 
   return (
-    <div className="container py-6 px-2 sm:px-4 max-w-lg mx-auto">
-      <Card className="shadow-lg border-none">
-        <CardHeader className="flex flex-col items-center bg-gradient-to-r from-primary/10 to-primary/5 rounded-t-lg pb-6">
-          <div className="relative group">
-            <Avatar className="h-32 w-32 mb-4">
-              {userProfile.photoURL ? (
-                <AvatarImage src={userProfile.photoURL} alt={userProfile.name} />
-              ) : (
-                <AvatarFallback className="text-4xl">
-                  {userProfile.name?.charAt(0) || userProfile.email?.charAt(0) || "U"}
-                </AvatarFallback>
-              )}
-            </Avatar>
-            <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-              <div className="flex gap-2">
-                <Button
-                  variant="secondary"
-                  size="icon"
-                  className="h-10 w-10"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={isUploading}
-                >
-                  <Edit className="h-5 w-5" />
-                </Button>
+    <Layout>
+      <div className="container py-6 px-2 sm:px-4 max-w-lg mx-auto">
+        <Card className="shadow-lg border-none">
+          <CardHeader className="flex flex-col items-center bg-gradient-to-r from-primary/10 to-primary/5 rounded-t-lg pb-6">
+            <div className="relative group">
+              <Avatar className="h-32 w-32 mb-4">
+                {userProfile.photoURL ? (
+                  <AvatarImage src={userProfile.photoURL} alt={userProfile.name} />
+                ) : (
+                  <AvatarFallback className="text-4xl">
+                    {userProfile.name?.charAt(0) || userProfile.email?.charAt(0) || "U"}
+                  </AvatarFallback>
+                )}
+              </Avatar>
+              <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="flex gap-2">
+                  <Button
+                    variant="secondary"
+                    size="icon"
+                    className="h-10 w-10"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={isUploading}
+                  >
+                    <Edit className="h-5 w-5" />
+                  </Button>
+                </div>
               </div>
             </div>
-          </div>
-          <input
-            type="file"
-            ref={fileInputRef}
-            className="hidden"
-            accept="image/*"
-            onChange={handleFileUpload}
-            disabled={isUploading}
-          />
-          <CardTitle className="text-2xl font-bold mb-1 text-center break-words">{userProfile.name}</CardTitle>
-          <div className="text-muted-foreground text-sm text-center break-all">{userProfile.email}</div>
-          <div className="mt-2 px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-semibold uppercase tracking-wide text-center">
-            {userProfile.role?.replace(/_/g, ' ')}
-          </div>
-        </CardHeader>
-        <CardContent className="p-6">
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-6">
-            <div>
-              <div className="text-xs text-muted-foreground mb-1">Staff ID</div>
-              <div className="font-medium text-base break-all">{userProfile.staffId || 'N/A'}</div>
+            <input
+              type="file"
+              ref={fileInputRef}
+              className="hidden"
+              accept="image/*"
+              onChange={handleFileUpload}
+              disabled={isUploading}
+            />
+            <CardTitle className="text-2xl font-bold mb-1 text-center break-words">{userProfile.name}</CardTitle>
+            <div className="text-muted-foreground text-sm text-center break-all">{userProfile.email}</div>
+            <div className="mt-2 px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-semibold uppercase tracking-wide text-center">
+              {userProfile.role?.replace(/_/g, ' ')}
             </div>
-            <div>
-              <div className="text-xs text-muted-foreground mb-1">Region</div>
-              <div className="font-medium text-base break-words">
-                {getDisplayText(regionName, regionsLoading)}
+          </CardHeader>
+          <CardContent className="p-6">
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-6">
+              <div>
+                <div className="text-xs text-muted-foreground mb-1">Staff ID</div>
+                <div className="font-medium text-base break-all">{userProfile.staffId || 'N/A'}</div>
+              </div>
+              <div>
+                <div className="text-xs text-muted-foreground mb-1">Region</div>
+                <div className="font-medium text-base break-words">
+                  {getDisplayText(regionName, regionsLoading)}
+                </div>
+              </div>
+              <div>
+                                <div className="text-xs text-muted-foreground mb-1">District/Section</div>
+                <div className="font-medium text-base break-words">
+                  {getDisplayText(districtName, districtsLoading)}
+                </div>
+              </div>
+              <div>
+                <div className="text-xs text-muted-foreground mb-1">Email</div>
+                <div className="font-medium text-base break-all">{userProfile.email}</div>
               </div>
             </div>
-            <div>
-                              <div className="text-xs text-muted-foreground mb-1">District/Section</div>
-              <div className="font-medium text-base break-words">
-                {getDisplayText(districtName, districtsLoading)}
-              </div>
+            <div className="mt-8 text-center text-xs text-muted-foreground">
+              For any changes to your profile, please contact your system administrator.
             </div>
-            <div>
-              <div className="text-xs text-muted-foreground mb-1">Email</div>
-              <div className="font-medium text-base break-all">{userProfile.email}</div>
-            </div>
-          </div>
-          <div className="mt-8 text-center text-xs text-muted-foreground">
-            For any changes to your profile, please contact your system administrator.
-          </div>
-        </CardContent>
-      </Card>
-    </div>
+          </CardContent>
+        </Card>
+      </div>
+    </Layout>
   );
 } 
