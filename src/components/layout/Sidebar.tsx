@@ -109,12 +109,18 @@ export default function Sidebar({ onCollapseChange }: SidebarProps) {
       ]
     },
     {
-      group: "Fault Management",
+      group: "Outage Management",
       items: [
         {
           title: "Log Fault",
           icon: AlertTriangle,
           href: "/report-fault",
+          show: isAuthenticated,
+        },
+        {
+          title: "Control System Outage",
+          icon: AlertTriangle,
+          href: "/control-system-outage",
           show: isAuthenticated,
         },
         {

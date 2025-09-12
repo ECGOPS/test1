@@ -2,10 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { Layout } from "@/components/layout/Layout";
 import { useAzureADAuth } from "@/contexts/AzureADAuthContext";
 import { useNavigate } from "react-router-dom";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { AlertTriangle, ZapOff, ClipboardList, User, Building2 } from "lucide-react";
+import { AlertTriangle, ClipboardList, User, Building2 } from "lucide-react";
 import { OP5Form } from "@/components/faults/OP5Form";
-import { ControlSystemOutageForm } from "@/components/faults/ControlSystemOutageForm";
 import { Card, CardContent } from "@/components/ui/card";
 import { useData } from "@/contexts/DataContext";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -68,46 +66,10 @@ export default function ReportFaultPage() {
 
         <Card className="border border-border/50 bg-card/50 shadow-sm">
           <CardContent className="p-6">
-            <Tabs defaultValue="op5" className="w-full">
-              <TabsList className="grid grid-cols-2 w-full max-w-md mx-auto mb-8 gap-2 bg-transparent p-0">
-                <TabsTrigger
-                  value="op5"
-                  className="flex items-center justify-center gap-2 w-full min-h-[48px] px-2 py-2 rounded-full font-bold text-sm sm:text-base shadow transition-all duration-200
-                    data-[state=active]:bg-gradient-to-r data-[state=active]:from-primary data-[state=active]:to-blue-600
-                    data-[state=active]:text-white data-[state=active]:shadow-lg
-                    data-[state=inactive]:bg-white data-[state=inactive]:text-primary border border-primary/30
-                    focus-visible:ring-2 focus-visible:ring-primary"
-                >
-                  <AlertTriangle className="h-5 w-5" />
-                  <span className="truncate">OP5 Fault</span>
-                </TabsTrigger>
-                <TabsTrigger
-                  value="control"
-                  className="flex items-center justify-center gap-2 w-full min-h-[48px] px-2 py-2 rounded-full font-bold text-sm sm:text-base shadow transition-all duration-200
-                    data-[state=active]:bg-gradient-to-r data-[state=active]:from-primary data-[state=active]:to-blue-600
-                    data-[state=active]:text-white data-[state=active]:shadow-lg
-                    data-[state=inactive]:bg-white data-[state=inactive]:text-primary border border-primary/30
-                    focus-visible:ring-2 focus-visible:ring-primary"
-                >
-                  <ZapOff className="h-5 w-5" />
-                  <span className="truncate">Control System Outage</span>
-                </TabsTrigger>
-              </TabsList>
-              
-              <TabsContent value="op5" className="mt-0">
-                <OP5Form 
-                  defaultRegionId={defaultRegionId || ""} 
-                  defaultDistrictId={defaultDistrictId || ""}
-                />
-              </TabsContent>
-              
-              <TabsContent value="control" className="mt-0">
-                <ControlSystemOutageForm 
-                  defaultRegionId={defaultRegionId || ""} 
-                  defaultDistrictId={defaultDistrictId || ""}
-                />
-              </TabsContent>
-            </Tabs>
+            <OP5Form 
+              defaultRegionId={defaultRegionId || ""} 
+              defaultDistrictId={defaultDistrictId || ""}
+            />
           </CardContent>
         </Card>
       </div>

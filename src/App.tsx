@@ -46,6 +46,7 @@ const CreateLoadMonitoringPage = lazyLoadRoute(() => import("./pages/asset-manag
 const EditLoadMonitoringPage = lazyLoadRoute(() => import("./pages/asset-management/EditLoadMonitoringPage"), "Loading edit load monitoring...");
 const LoadMonitoringDetailsPage = lazyLoadRoute(() => import("./pages/asset-management/LoadMonitoringDetailsPage"), "Loading load monitoring details...");
 const EditOP5FaultPage = lazyLoadRoute(() => import("@/pages/EditOP5FaultPage"), "Loading edit OP5 fault...");
+const ControlSystemOutagePage = lazyLoadRoute(() => import("./pages/ControlSystemOutagePage"), "Loading control system outage...");
 const EditControlOutagePage = lazyLoadRoute(() => import("@/pages/EditControlOutagePage"), "Loading edit control outage...");
 const PermissionManagementPage = lazyLoadRoute(() => import('./pages/system-admin/PermissionManagementPage'), "Loading permission management...");
 const RoleManagementPage = lazyLoadRoute(() => import('./pages/system-admin/RoleManagementPage'), "Loading role management...");
@@ -98,6 +99,12 @@ function App() {
                       <Route path="/report-fault" element={
                         <ProtectedRoute requiredFeature="fault_reporting">
                           <ReportFaultPage />
+                        </ProtectedRoute>
+                      } />
+
+                      <Route path="/control-system-outage" element={
+                        <ProtectedRoute requiredFeature="fault_reporting">
+                          <ControlSystemOutagePage />
                         </ProtectedRoute>
                       } />
 

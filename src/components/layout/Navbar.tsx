@@ -158,6 +158,20 @@ export function Navbar() {
                       Log Fault
                     </NavLink>
                     
+                    <NavLink 
+                      to="/control-system-outage" 
+                      className={({ isActive }) =>
+                        cn(
+                          "px-3 py-2 rounded-md transition-colors",
+                          isActive 
+                            ? "bg-primary/10 text-primary font-medium" 
+                            : "text-foreground hover:text-primary hover:bg-primary/5"
+                        )
+                      }
+                    >
+                      Control System Outage
+                    </NavLink>
+                    
                     {/* Analytics Links */}
                     {(showMenuItem("district_engineer") || showMenuItem("district_manager") || showMenuItem("regional_engineer") || showMenuItem("project_engineer") || showMenuItem("regional_general_manager")) && (
                       <>
